@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fichiers partageables par FileProvider : les vidéos des prises (Partager, écran de revue). -->
+<paths>
+    <external-files-path name="clips" path="clips/" />
+    <files-path name="clips_internal" path="clips/" />
+</paths>

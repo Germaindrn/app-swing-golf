@@ -1,821 +1,518 @@
 package app.swinggolf.ui
 
-import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
-import androidx.annotation.OptIn
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleStartEffect
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import app.swinggolf.analysis.AnalysisQueue
 import app.swinggolf.data.Analysis
-import app.swinggolf.data.BallPoint
 import app.swinggolf.data.ClipMeta
 import app.swinggolf.data.ClipStore
 import app.swinggolf.data.Club
-import app.swinggolf.data.Flight
-import app.swinggolf.data.Metric
-import app.swinggolf.data.PoseFrame
+import app.swinggolf.data.DrawKind
+import app.swinggolf.data.Drawing
+import app.swinggolf.data.Drawings
+import app.swinggolf.data.Grade
+import app.swinggolf.ui.review.ClipVideo
+import app.swinggolf.ui.review.DrawState
+import app.swinggolf.ui.review.DrawingRow
+import app.swinggolf.ui.review.DrawingSheet
+import app.swinggolf.ui.review.GlassIcon
+import app.swinggolf.ui.review.GlassToggle
+import app.swinggolf.ui.review.LightNavigationBar
+import app.swinggolf.ui.review.MeasureSkeleton
+import app.swinggolf.ui.review.MetricLine
+import app.swinggolf.ui.review.Speeds
+import app.swinggolf.ui.review.Timeline
+import app.swinggolf.ui.review.TimelineMark
+import app.swinggolf.ui.review.Transport
+import app.swinggolf.ui.review.drawBallTrack
+import app.swinggolf.ui.review.drawSkeleton
+import app.swinggolf.ui.review.drawUserDrawings
+import app.swinggolf.ui.review.drawingGestures
+import app.swinggolf.ui.review.phaseFrames
+import app.swinggolf.ui.review.rememberFramePlayer
+import app.swinggolf.ui.review.shareClip
+import app.swinggolf.ui.review.timing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val Speeds = listOf("1/8" to 0.125f, "1/4" to 0.25f, "1/2" to 0.5f, "1×" to 1f)
-private const val DEFAULT_SPEED = 0.25f
+/** Part maximale de l'écran prise par la vidéo : le bas clair reste utilisable (timeline, mesures). */
+private const val VIDEO_SHARE = 0.58f
 
-/** Phases du swing : clé dans Analysis.phases, libellé et couleur du repère sur la barre de lecture. */
-private class Phase(val key: String, val label: String, val color: Color)
-
-private val Phases = listOf(
-    Phase("address", "Adresse", Blue),
-    Phase("top", "Sommet", Yellow),
-    Phase("impact", "Impact", Red),
-    Phase("finish", "Finish", Green),
-)
-
-/** Segments du squelette (indices des points MediaPipe Pose). */
-private val Bones = listOf(
-    11 to 12, 11 to 13, 13 to 15, 12 to 14, 14 to 16,
-    11 to 23, 12 to 24, 23 to 24,
-    23 to 25, 25 to 27, 24 to 26, 26 to 28,
-)
-private val Joints = listOf(0) + (11..16) + (23..28)
-
-/** Chiffres à chasse fixe : le compteur d'images ne « danse » pas pendant la lecture. */
-private val Tabular = TextStyle(fontFeatureSettings = "tnum")
-
+/** Revue du swing (DESIGN.md §4.2). */
 @Composable
 fun PlayerScreen(clipId: String, onBack: () -> Unit, onCompare: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { ClipStore.get(ctx) }
     var meta by remember { mutableStateOf(store.get(clipId)) }
     BackHandler(onBack = onBack)
+    LightNavigationBar()
 
     val m = meta
     if (m == null || m.frameCount == 0) {
-        Column(
-            Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            RoundButton("‹", onBack)
-            Text("Ce clip n'existe plus.", color = Muted)
-        }
+        MissingClip(onBack)
         return
     }
-    ClipPlayer(m, store, onMetaChange = { meta = it }, onBack = onBack)
+    Review(m, store, onMetaChange = { meta = it }, onBack = onBack, onCompare = onCompare)
 }
 
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@OptIn(UnstableApi::class)
 @Composable
-private fun ClipPlayer(m: ClipMeta, store: ClipStore, onMetaChange: (ClipMeta) -> Unit, onBack: () -> Unit) {
+private fun MissingClip(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Ui.Bg).statusBarsPadding().padding(Space.s16)) {
+        IconAction(Lucide.ChevronLeft, "Retour", onBack, tint = Ui.Ink)
+        Column(Modifier.padding(horizontal = Space.s8, vertical = Space.s32), verticalArrangement = Arrangement.spacedBy(Space.s16)) {
+            Text("Cette prise n'existe plus : elle a été supprimée ou son fichier est illisible.", color = Ui.Ink, style = Typo.body)
+            TextAction("Retour", onBack)
+        }
+    }
+}
+
+@Composable
+private fun Review(
+    m: ClipMeta,
+    store: ClipStore,
+    onMetaChange: (ClipMeta) -> Unit,
+    onBack: () -> Unit,
+    onCompare: (String) -> Unit,
+) {
     val ctx = LocalContext.current
-    val clipId = m.id
+    val id = m.id
     val scope = rememberCoroutineScope()
     val version by store.version.collectAsStateWithLifecycle()
     val progressMap by AnalysisQueue.progress.collectAsStateWithLifecycle()
-    val progress = progressMap[clipId]
+    val progress = progressMap[id]
 
     // L'analyse (avec les points du corps) peut peser plusieurs centaines de Ko : lecture hors du thread principal.
     var analysis by remember { mutableStateOf<Analysis?>(null) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(version) {
-        analysis = withContext(Dispatchers.IO) { store.analysis(clipId) }
+        analysis = withContext(Dispatchers.IO) { store.analysis(id) }
         loaded = true
     }
 
-    val player = remember {
-        ExoPlayer.Builder(ctx).build().apply {
-            setSeekParameters(SeekParameters.EXACT)
-            repeatMode = Player.REPEAT_MODE_ONE
-            setPlaybackSpeed(DEFAULT_SPEED)
-            setMediaItem(MediaItem.fromUri(store.video(clipId).toURI().toString()))
-            prepare()
-        }
-    }
-    var playing by remember { mutableStateOf(false) }
-    var speed by remember { mutableFloatStateOf(DEFAULT_SPEED) }
-    DisposableEffect(player) {
-        val listener = object : Player.Listener {
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                playing = playWhenReady
-            }
-        }
-        player.addListener(listener)
-        onDispose {
-            player.removeListener(listener)
-            player.release()
-        }
+    val draw = remember { DrawState(emptyList()) }
+    LaunchedEffect(id) { draw.items = withContext(Dispatchers.IO) { Drawings.load(store, id) } }
+    fun saveDrawings(list: List<Drawing>) {
+        scope.launch(Dispatchers.IO) { Drawings.save(store, id, list) }
     }
 
-    // Position lue à chaque image tant que l'écran est visible ; mise en pause en arrière-plan.
-    var posMs by remember { mutableLongStateOf(0L) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(player, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                withFrameNanos { }
-                posMs = player.currentPosition
-            }
-        }
-    }
-    LifecycleStartEffect(player) { onStopOrDispose { player.pause() } }
+    val player = rememberFramePlayer(m, store.video(id))
+    val backdrop = remember { GlassBackdrop() }
 
-    // Après un seekTo(ms arrondi vers le bas), ExoPlayer affiche la première image dont le pts ≥ position :
-    // c'est la dernière image avant position + 1 ms.
-    val frame = m.indexAtUs(posMs * 1000 + 999)
-    val last = m.frameCount - 1
+    var showTrace by remember { mutableStateOf(true) }
+    var showBody by remember { mutableStateOf(true) }
+    var hintMode by remember { mutableStateOf(false) }
+    var drawMode by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
 
-    fun seekToFrame(i: Int) {
-        player.pause()
-        player.seekTo(m.ptsUs[i.coerceIn(0, last)] / 1000)
+    // Le dernier BackHandler actif l'emporte : mode balle, puis dessin, puis retour.
+    BackHandler(enabled = drawMode) {
+        drawMode = false
+        draw.pending = null
     }
+    BackHandler(enabled = hintMode) { hintMode = false }
 
     fun updateMeta(newMeta: ClipMeta) {
         onMetaChange(newMeta)
         scope.launch {
             withContext(Dispatchers.IO) { store.saveMeta(newMeta) }
-            AnalysisQueue.enqueue(ctx, clipId)
+            AnalysisQueue.enqueue(ctx, id)
         }
     }
 
-    val phases = remember(analysis) {
-        analysis?.let { a ->
-            Phases.mapNotNull { p ->
-                val i = a.phases[p.key] ?: a.impactIndex.takeIf { p.key == "impact" }
-                i?.let { p to it }
-            }
-        }.orEmpty()
-    }
-
-    var showTrace by remember { mutableStateOf(true) }
-    var showBody by remember { mutableStateOf(true) }
-    var tapMode by remember { mutableStateOf(false) }
-    var chromeVisible by remember { mutableStateOf(true) }
-    var menuOpen by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    val scaffoldState = rememberBottomSheetScaffoldState()
-    val sheetState = scaffoldState.bottomSheetState
-    val sheetExpanded = sheetState.targetValue == SheetValue.Expanded
-    fun collapseSheet() {
-        scope.launch { sheetState.partialExpand() }
-    }
-
-    // Plein écran : commandes masquées (toucher l'image) ou désignation de la balle.
-    val immersive = tapMode || !chromeVisible
-
-    // Le dernier BackHandler actif l'emporte : mode balle, puis feuille ouverte, puis retour.
-    BackHandler(enabled = sheetExpanded) { collapseSheet() }
-    BackHandler(enabled = tapMode) { tapMode = false }
-
-    fun startBallTap() {
+    fun startHint() {
         // La balle n'est visible qu'avant le swing : on revient à l'adresse.
-        seekToFrame(analysis?.phases?.get("address") ?: 0)
-        tapMode = true
-        collapseSheet()
+        player.seekToFrame(analysis?.phases?.get("address") ?: 0)
+        moreOpen = false
+        drawMode = false
+        hintMode = true
     }
 
-    // Hauteur de la feuille repliée = son en-tête mesuré + barre de navigation ; 0 en plein écran.
-    val density = LocalDensity.current
-    var headerHeight by remember { mutableStateOf(0.dp) }
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val peek by animateDpAsState(if (immersive) 0.dp else headerHeight + navBottom, label = "peek")
+    val a = analysis
+    val frame = player.frame
+    val aspect = m.displayW.toFloat() / m.displayH
+    val hasTrack = a != null && (a.track.isNotEmpty() || a.ballRest != null)
+    val hasBody = a != null && a.pose.isNotEmpty()
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        val sheetMaxHeight = maxHeight * 0.85f
-        BottomSheetScaffold(
-            scaffoldState = scaffoldState,
-            sheetPeekHeight = peek,
-            sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            sheetContainerColor = Surface1,
-            sheetContentColor = Color.White,
-            sheetShadowElevation = 0.dp,
-            sheetDragHandle = null,
-            sheetSwipeEnabled = !immersive,
-            containerColor = Color.Black,
-            contentColor = Color.White,
-            sheetContent = {
-                Column(Modifier.fillMaxWidth().heightIn(max = sheetMaxHeight)) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
-                    ) {
-                        SheetHandle(onClick = {
-                            scope.launch { if (sheetExpanded) sheetState.partialExpand() else sheetState.expand() }
-                        })
-                        SheetHeader(analysis, loaded, progress, onAnalyse = { AnalysisQueue.enqueue(ctx, clipId) })
-                    }
-                    Column(
-                        Modifier
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp)
-                            .navigationBarsPadding()
-                            .padding(bottom = 24.dp),
-                    ) {
-                        SheetBody(
-                            m = m,
-                            analysis = analysis,
-                            onClub = { c -> if (c != m.club) updateMeta(m.copy(club = c)) },
-                            onBallTap = ::startBallTap,
-                        )
-                    }
-                }
-            },
-        ) {
-            Box(Modifier.fillMaxSize().padding(bottom = peek)) {
-                val aspect = m.displayW.toFloat() / m.displayH
-                AndroidView(
-                    factory = { c ->
-                        PlayerView(c).apply {
-                            useController = false
-                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            setShutterBackgroundColor(AndroidColor.BLACK)
-                            setBackgroundColor(AndroidColor.BLACK)
-                            this.player = player
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ui.Bg)) {
+        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val areaH = min(maxHeight * VIDEO_SHARE, top + maxWidth / aspect)
+        Column(Modifier.fillMaxSize()) {
+            // ---------------------------------------------------------------- Vidéo
+            CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+                Box(Modifier.fillMaxWidth().height(areaH).background(Ui.VideoBg)) {
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(top = top), contentAlignment = Alignment.Center) {
+                        val vw = min(maxWidth, maxHeight * aspect)
+                        Box(Modifier.size(vw, vw / aspect)) {
+                            ClipVideo(player, backdrop, Modifier.fillMaxSize())
+                            Canvas(
+                                Modifier
+                                    .fillMaxSize()
+                                    .pointerInput(drawMode, hintMode) {
+                                        when {
+                                            hintMode -> detectTapGestures { p ->
+                                                val hint = (p.x / size.width).toDouble() to (p.y / size.height).toDouble()
+                                                hintMode = false
+                                                updateMeta(m.copy(ballHint = hint))
+                                            }
+                                            drawMode -> drawingGestures(draw, ::saveDrawings)
+                                        }
+                                    },
+                            ) {
+                                if (a != null) {
+                                    if (showBody && hasBody) drawSkeleton(a, frame)
+                                    if (showTrace && hasTrack) drawBallTrack(a, m, frame, player.playing)
+                                }
+                                drawUserDrawings(draw.items, draw.selected, draw.pending)
+                            }
                         }
-                    },
-                    modifier = Modifier.matchParentSize(),
-                )
+                    }
 
-                // Toucher l'image : désigne la balle en mode balle, sinon affiche / masque les commandes.
-                val onVideoTap by rememberUpdatedState<(Offset, Size) -> Unit> { p, area ->
-                    if (tapMode) {
-                        val r = fitRect(area.width, area.height, aspect)
-                        if (r.contains(p)) {
-                            val hint = ((p.x - r.left) / r.width).toDouble() to ((p.y - r.top) / r.height).toDouble()
-                            updateMeta(m.copy(ballHint = hint))
-                            tapMode = false
+                    // Haut : retour, plus ; en mode balle, la consigne à la place.
+                    if (hintMode) {
+                        GlassSurface(
+                            Modifier.fillMaxWidth().padding(top = top).padding(Space.s16),
+                            cornerRadius = 12.dp,
+                        ) {
+                            Row(
+                                Modifier.padding(start = Space.s16, end = Space.s8),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Touchez la balle sur l'image, avant le swing.",
+                                    Modifier.weight(1f).padding(vertical = Space.s8),
+                                    color = Ui.OnVideo, style = Typo.body,
+                                )
+                                TextAction("Annuler", { hintMode = false }, color = Ui.OnVideo)
+                            }
                         }
                     } else {
-                        chromeVisible = !chromeVisible
-                        if (!chromeVisible) collapseSheet()
-                    }
-                }
-                Canvas(
-                    Modifier
-                        .matchParentSize()
-                        .pointerInput(Unit) {
-                            detectTapGestures { p -> onVideoTap(p, Size(size.width.toFloat(), size.height.toFloat())) }
-                        },
-                ) {
-                    val a = analysis ?: return@Canvas
-                    val r = fitRect(size.width, size.height, aspect)
-                    if (showBody) {
-                        // Les points du corps ne sont calculés qu'une image sur deux : on tolère un petit écart.
-                        a.poseAt(frame)?.takeIf { abs(it.i - frame) <= 6 }?.let { drawSkeleton(it, r) }
-                    }
-                    if (showTrace) drawTracer(a, m, frame, playing, r)
-                }
-
-                // --- Barre du haut ---
-                AnimatedVisibility(
-                    visible = !immersive,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.TopCenter),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(TopScrim)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
-                    ) {
-                        RoundButton("‹", onBack)
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(m.club.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(m.title, color = Muted, fontSize = 13.sp, maxLines = 1)
+                        Row(Modifier.fillMaxWidth().padding(top = top).padding(Space.s16)) {
+                            GlassIcon(Lucide.ChevronLeft, "Retour", onBack)
+                            Box(Modifier.weight(1f))
+                            GlassIcon(Lucide.EllipsisVertical, "Plus d'actions", { moreOpen = true })
                         }
-                        Box {
-                            RoundButton("⋯", { menuOpen = true })
-                            DropdownMenu(
-                                expanded = menuOpen,
-                                onDismissRequest = { menuOpen = false },
-                                containerColor = Surface2,
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Indiquer la balle") },
-                                    onClick = { menuOpen = false; startBallTap() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Réanalyser") },
-                                    enabled = progress == null,
-                                    onClick = { menuOpen = false; AnalysisQueue.enqueue(ctx, clipId) },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Supprimer", color = Red) },
-                                    onClick = { menuOpen = false; confirmDelete = true },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // --- Bandeau du mode balle ---
-                AnimatedVisibility(
-                    visible = tapMode,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(12.dp),
-                ) {
-                    Glass(Modifier.fillMaxWidth()) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(Space.s16),
+                            horizontalArrangement = Arrangement.spacedBy(Space.s8),
                         ) {
-                            Text(
-                                "Touche la balle sur l'image, avant le swing",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { tapMode = false }) { Text("Annuler", color = Yellow) }
-                        }
-                    }
-                }
-
-                // --- Commandes de lecture ---
-                AnimatedVisibility(
-                    visible = !immersive,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(BottomScrim)
-                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                            .padding(start = 12.dp, end = 12.dp, top = 40.dp, bottom = 12.dp),
-                    ) {
-                        if (phases.isNotEmpty()) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            ) {
-                                phases.forEach { (p, i) ->
-                                    Pill(p.label, selected = frame == i, color = GlassBg, onClick = { seekToFrame(i) })
-                                }
-                            }
-                        }
-                        Glass(
-                            Modifier
-                                .fillMaxWidth()
-                                // Absorbe les touches entre les boutons : sinon elles masqueraient les commandes.
-                                .pointerInput(Unit) { detectTapGestures { } },
-                        ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                Text(
-                                    "%.3f s · image %d/%d".format(Locale.FRANCE, m.ptsUs[frame] / 1e6, frame + 1, m.frameCount),
-                                    color = Muted,
-                                    fontSize = 12.sp,
-                                    style = Tabular,
-                                )
-                                FrameScrubber(frame, last, phases, onSeek = ::seekToFrame)
-                                Row(
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    StepButton("−10") { seekToFrame(frame - 10) }
-                                    StepButton("−1") { seekToFrame(frame - 1) }
-                                    RoundButton(
-                                        // U+FE0E : forme texte, pas emoji
-                                        if (playing) "❚❚" else "▶︎",
-                                        { if (playing) player.pause() else player.play() },
-                                        size = 60.dp,
-                                        background = Color.White,
-                                        contentColor = Color.Black,
-                                    )
-                                    StepButton("+1") { seekToFrame(frame + 1) }
-                                    StepButton("+10") { seekToFrame(frame + 10) }
-                                }
-                                Spacer(Modifier.height(12.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    OldSegmented(
-                                        options = Speeds.map { it.first },
-                                        selected = Speeds.indexOfFirst { it.second == speed },
-                                        onSelect = { i ->
-                                            speed = Speeds[i].second
-                                            player.setPlaybackSpeed(speed)
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Pill("Tracé", selected = showTrace, onClick = { showTrace = !showTrace })
-                                    Pill("Corps", selected = showBody, onClick = { showBody = !showBody })
-                                }
+                            if (hasTrack) GlassToggle("Tracé", showTrace, { showTrace = it }, "Afficher le tracé de la balle")
+                            if (hasBody) GlassToggle("Corps", showBody, { showBody = it }, "Afficher le squelette")
+                            Box(Modifier.weight(1f))
+                            if (drawMode) {
+                                GlassIcon(Lucide.X, "Fermer le dessin", { drawMode = false; draw.pending = null })
+                            } else {
+                                GlassIcon(Lucide.PencilRuler, "Dessiner sur l'image", { player.pause(); drawMode = true })
                             }
                         }
                     }
                 }
             }
-        }
-    }
 
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = Surface1,
-            title = { Text("Supprimer ce swing ?") },
-            text = { Text("La vidéo et son analyse seront effacées.", color = Muted) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    player.stop()
-                    scope.launch {
-                        withContext(Dispatchers.IO) { store.delete(clipId) }
-                        onBack()
-                    }
-                }) { Text("Supprimer", color = Red) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuler", color = Color.White) } },
-        )
-    }
-}
-
-@Composable
-private fun StepButton(label: String, onClick: () -> Unit) =
-    RoundButton(label, onClick, size = 46.dp, background = Color.White.copy(alpha = .08f))
-
-/** Barre de lecture image par image, avec un repère coloré par phase du swing. */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FrameScrubber(frame: Int, last: Int, markers: List<Pair<Phase, Int>>, onSeek: (Int) -> Unit) {
-    // Valeur locale pendant le glissement : la position du lecteur suit avec un léger retard.
-    var dragging by remember { mutableStateOf<Float?>(null) }
-    val span = max(last, 1).toFloat()
-    Slider(
-        value = dragging ?: frame.toFloat(),
-        onValueChange = {
-            dragging = it
-            onSeek(it.roundToInt())
-        },
-        onValueChangeFinished = { dragging = null },
-        valueRange = 0f..span,
-        thumb = { Box(Modifier.size(18.dp).background(Color.White, CircleShape)) },
-        track = { state ->
-            Canvas(Modifier.fillMaxWidth().height(18.dp)) {
-                val cy = size.height / 2
-                val line = 4.dp.toPx()
-                val played = (state.value / span).coerceIn(0f, 1f) * size.width
-                drawLine(Color.White.copy(alpha = .22f), Offset(0f, cy), Offset(size.width, cy), line, StrokeCap.Round)
-                drawLine(Color.White, Offset(0f, cy), Offset(played, cy), line, StrokeCap.Round)
-                val half = 7.dp.toPx()
-                for ((p, i) in markers) {
-                    val x = size.width * i / span
-                    drawLine(p.color, Offset(x, cy - half), Offset(x, cy + half), 3.dp.toPx(), StrokeCap.Round)
-                }
-            }
-        },
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
-private fun SheetHandle(onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(top = 10.dp, bottom = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.size(width = 36.dp, height = 5.dp).background(Color.White.copy(alpha = .3f), CircleShape))
-    }
-}
-
-/** En-tête toujours visible de la feuille : progression, bouton d'analyse ou chiffres clés. */
-@Composable
-private fun SheetHeader(
-    analysis: Analysis?,
-    loaded: Boolean,
-    progress: AnalysisQueue.Progress?,
-    onAnalyse: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-        when {
-            progress != null -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(progress.step, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Text("${(progress.fraction * 100).roundToInt()} %", color = Muted, fontSize = 13.sp, style = Tabular)
-                }
-                Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { progress.fraction },
-                    color = Green,
-                    trackColor = Surface2,
-                    modifier = Modifier.fillMaxWidth(),
+            // ---------------------------------------------------------------- Lecture
+            val phases = a?.phaseFrames().orEmpty()
+            val last = player.last.coerceAtLeast(1)
+            Column(Modifier.fillMaxWidth().padding(horizontal = Space.s24).padding(top = Space.s8)) {
+                Timeline(
+                    fraction = frame.toFloat() / last,
+                    marks = phases.map { (p, i) -> TimelineMark(p.label, i.toFloat() / last) },
+                    current = phases.indexOfFirst { it.second == frame },
+                    onSeek = { f -> player.seekToFrame((f * last).roundToInt()) },
+                    state = "image ${frame + 1} sur ${m.frameCount}",
                 )
-            }
-            analysis == null -> if (loaded) BigButton("Analyser", onAnalyse)
-            else -> {
-                if (analysis.flight == null) {
-                    val (text, color) = when {
-                        analysis.status == "no_ball" -> "Balle non trouvée · indique-la avec ⋯" to Orange
-                        analysis.message.isNotEmpty() -> analysis.message to (if (analysis.ok) Muted else Red)
-                        else -> "Pas de mesure de balle" to Muted
+                Box(Modifier.height(Space.s8))
+                Transport(
+                    playing = player.playing,
+                    onToggle = player::toggle,
+                    onStep = { player.seekToFrame(frame + it) },
+                    speedIndex = Speeds.indexOf(player.speed),
+                    onSpeed = { player.setSpeedValue(Speeds[it]) },
+                ) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text("${fmt(m.ptsUs[frame] / 1e6, 3)} s", color = Ui.Ink, style = Typo.tabular(Typo.body))
+                        Text("image ${frame + 1} / ${m.frameCount}", color = Ui.Ink3, style = Typo.tabular(Typo.body))
                     }
-                    Text(
-                        text,
-                        color = color,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                }
+            }
+
+            // ---------------------------------------------------------------- Mesures ou outils de dessin
+            if (drawMode) {
+                DrawingSheet(
+                    draw, m.displayW, m.displayH,
+                    onClose = { drawMode = false; draw.pending = null },
+                    onCommit = ::saveDrawings,
+                    modifier = Modifier
+                        .padding(top = Space.s16)
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding(),
+                )
+            } else {
+                val scroll = rememberScrollState()
+                // Ligne de séparation dès que les mesures défilent sous les commandes de lecture.
+                HLine(Modifier.padding(top = Space.s16).padding(horizontal = Space.s24).alpha(if (scroll.value > 0) 1f else 0f))
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(scroll)
+                        .padding(horizontal = Space.s24)
+                        .padding(top = Space.s8, bottom = Space.s32)
+                        .navigationBarsPadding(),
+                ) {
+                    Measures(
+                        m, a, loaded, progress, draw,
+                        onAnalyse = { AnalysisQueue.enqueue(ctx, id) },
+                        onHint = ::startHint,
+                        onDeleteDrawing = { d ->
+                            draw.items = draw.items.filter { it.id != d.id }
+                            if (draw.selected == d.id) draw.selected = null
+                            saveDrawings(draw.items)
+                        },
+                    )
+                    Box(Modifier.height(Space.s32))
+                    Actions(
+                        onCompare = { player.pause(); onCompare(id) },
+                        onShare = { shareClip(ctx, store.video(id)) },
+                        onDelete = {
+                            player.pause()
+                            scope.launch {
+                                withContext(Dispatchers.IO) {
+                                    store.delete(id)
+                                    Drawings.delete(store, id)
+                                }
+                                onBack()
+                            }
+                        },
                     )
                 }
-                val stats = keyStats(analysis)
-                if (stats.isNotEmpty()) {
-                    if (analysis.flight == null) Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        stats.forEach { (value, label) -> StatTile(value, label, Modifier.weight(1f)) }
-                    }
-                }
             }
         }
     }
-}
 
-/** Trois chiffres au plus pour la feuille repliée : carry, vitesse de balle, tempo (ou vitesse du club). */
-private fun keyStats(a: Analysis): List<Pair<String, String>> {
-    val f = a.flight
-    val tempo = a.metrics.firstOrNull { it.label == "Tempo" }
-    return buildList {
-        if (f != null) {
-            add("${f.carryM.roundToInt()} m" to "Carry")
-            add("${kmh(f.ballSpeed)}" to "Balle km/h")
-        }
-        when {
-            tempo != null -> add(tempo.value.replace(" ", "") to "Tempo")
-            f != null -> add("${kmh(f.clubSpeed)}" to "Club km/h")
-        }
-    }
-}
-
-/** Contenu visible une fois la feuille ouverte. */
-@Composable
-private fun SheetBody(m: ClipMeta, analysis: Analysis?, onClub: (Club) -> Unit, onBallTap: () -> Unit) {
-    if (analysis != null) {
-        SectionLabel("Balle")
-        val f = analysis.flight
-        when {
-            f != null -> FlightDetails(f)
-            analysis.status == "no_ball" -> {
-                Text("Balle non trouvée", color = Orange, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                Text(
-                    "Montre-la sur l'image : l'analyse sera relancée.",
-                    color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
-                )
-                Pill("Indiquer la balle", onClick = onBallTap)
-            }
-            analysis.message.isNotEmpty() -> Text(analysis.message, color = if (analysis.ok) Muted else Red, fontSize = 14.sp)
-        }
-    }
-
-    SectionLabel("Club")
-    ChoiceRow(
-        items = Club.entries.map { it.label },
-        selected = m.club.ordinal,
-        onSelect = { onClub(Club.entries[it]) },
-    )
-    Text(
-        "Changer de club relance l'analyse.",
-        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
-    )
-
-    val metrics = analysis?.metrics.orEmpty()
-    if (metrics.isNotEmpty()) {
-        SectionLabel("Corps")
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface2)) {
-            metrics.forEachIndexed { i, mt ->
-                if (i > 0) HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(start = 34.dp))
-                MetricRow(mt)
-            }
-        }
-    }
-}
-
-@Composable
-private fun FlightDetails(f: Flight) {
-    val tiles = listOf(
-        "≈ ${f.carryM.roundToInt()} m" to "Carry",
-        "${kmh(f.ballSpeed)}" to "Balle km/h",
-        "≈ ${kmh(f.clubSpeed)}" to "Club km/h",
-        "${f.launchDeg.roundToInt()}°" to "Départ",
-        direction(f.dirDeg) to "Direction",
-        "${f.apexM.roundToInt()} m" to "Hauteur max",
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (value, label) -> StatTile(value, label, Modifier.weight(1f)) }
-            }
-        }
-        if (!f.measured) {
-            Text(
-                "Valeurs typiques pour ce club : la balle n'a pas pu être suivie assez longtemps.",
-                color = Orange, fontSize = 13.sp,
+    if (moreOpen) {
+        AppSheet("${m.club.label} · ${m.title}", onDismiss = { moreOpen = false }) {
+            MoreActions(
+                m = m,
+                analysing = progress != null,
+                onHint = ::startHint,
+                onReanalyse = {
+                    moreOpen = false
+                    AnalysisQueue.enqueue(ctx, id)
+                },
+                onClub = { c -> if (c != m.club) updateMeta(m.copy(club = c)) },
             )
         }
-        Text(
-            "La direction reflète surtout l'orientation de la face du club à l'impact, si le téléphone visait la cible.",
-            color = Muted, fontSize = 12.sp,
-        )
     }
 }
 
+// -------------------------------------------------------------------- Mesures
+
 @Composable
-private fun MetricRow(mt: Metric) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-        Box(Modifier.padding(top = 6.dp).size(8.dp).background(gradeColor(mt.grade), CircleShape))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row {
-                Text(mt.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                Text(
-                    mt.value,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp),
-                )
-            }
-            if (mt.detail.isNotEmpty()) {
-                Text(mt.detail, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
-            }
+private fun Measures(
+    m: ClipMeta,
+    a: Analysis?,
+    loaded: Boolean,
+    progress: AnalysisQueue.Progress?,
+    draw: DrawState,
+    onAnalyse: () -> Unit,
+    onHint: () -> Unit,
+    onDeleteDrawing: (Drawing) -> Unit,
+) {
+    when {
+        progress != null -> {
+            Text(
+                "${progress.step} ${(progress.fraction * 100).roundToInt()} %",
+                color = Ui.Ink2, style = Typo.tabular(Typo.body),
+            )
+            MeasureSkeleton()
+            HLine()
+            MeasureSkeleton()
+            HLine()
+            MeasureSkeleton(big = false)
+        }
+        !loaded -> {
+            MeasureSkeleton()
+            HLine()
+            MeasureSkeleton()
+        }
+        a == null -> {
+            Text("Cette prise n'est pas encore analysée.", color = Ui.Ink, style = Typo.body)
+            TextAction("Analyser", onAnalyse, Modifier.offset(x = -Space.s8))
+        }
+        a.status == "error" -> {
+            Text("Analyse impossible : ${a.message.ifBlank { "erreur inconnue" }}.", color = Ui.Ink, style = Typo.body)
+            Text(
+                "Relancez l'analyse. Si l'erreur revient, enregistrez une nouvelle prise.",
+                Modifier.padding(top = Space.s8), color = Ui.Ink2, style = Typo.body,
+            )
+            TextAction("Réanalyser", onAnalyse, Modifier.offset(x = -Space.s8))
+        }
+        else -> AnalysisMeasures(m, a, onHint)
+    }
+
+    // Angles dessinés : toujours affichés, même pendant l'analyse.
+    val measured = draw.items.filter { it.kind != DrawKind.CIRCLE }
+    if (measured.isNotEmpty()) {
+        Box(Modifier.height(Space.s32))
+        Label("Dessins")
+        Box(Modifier.height(Space.s8))
+        HLine()
+        for (d in measured) {
+            DrawingRow(
+                d, draw.items, m.displayW, m.displayH,
+                selected = d.id == draw.selected,
+                onSelect = { draw.selected = if (draw.selected == d.id) null else d.id },
+                onDelete = { onDeleteDrawing(d) },
+            )
+            HLine()
         }
     }
 }
 
-/** Vitesses stockées en m/s. */
-private fun kmh(ms: Double) = (ms * 3.6).roundToInt()
-
-/** Direction de départ, positif = à droite de la ligne de visée. */
-private fun direction(deg: Double) = when {
-    abs(deg) < 1 -> "Droit"
-    deg > 0 -> "${abs(deg).roundToInt()}° droite"
-    else -> "${abs(deg).roundToInt()}° gauche"
-}
-
-/** Rectangle occupé par l'image (mode FIT, centrée) dans une zone w × h. */
-private fun fitRect(w: Float, h: Float, aspect: Float): Rect {
-    val cw = min(w, h * aspect)
-    val ch = cw / aspect
-    return Rect(Offset((w - cw) / 2, (h - ch) / 2), Size(cw, ch))
-}
-
-private fun Rect.at(x: Double, y: Double) = Offset(left + x.toFloat() * width, top + y.toFloat() * height)
-
-private fun DrawScope.glowLine(points: List<Offset>, color: Color) {
-    if (points.size < 2) return
-    val path = Path().apply {
-        moveTo(points[0].x, points[0].y)
-        for (k in 1 until points.size) lineTo(points[k].x, points[k].y)
-    }
-    drawPath(path, color.copy(alpha = .3f), style = Stroke(9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(path, color, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
-
-/**
- * Tracé de la balle : points vus jusqu'à l'image courante (orange), puis vol prédit (jaune)
- * dévoilé progressivement pendant la lecture, sur 1,5 s au plus (ou jusqu'à la fin du clip).
- */
-private fun DrawScope.drawTracer(a: Analysis, m: ClipMeta, frame: Int, playing: Boolean, r: Rect) {
-    val impact = a.impactIndex
-    val rest = a.ballRest
-    if (rest != null && frame < (impact ?: Int.MAX_VALUE)) {
-        val dPx = (rest.d / m.displayW * r.width).toFloat()
-        drawCircle(Color.White, max(dPx * .8f, 6.dp.toPx()), r.at(rest.x, rest.y), style = Stroke(2.dp.toPx()))
+@Composable
+private fun AnalysisMeasures(m: ClipMeta, a: Analysis, onHint: () -> Unit) {
+    val t = a.timing(m)
+    if (t != null) {
+        val tempoMetric = a.metrics.firstOrNull { it.label == "Tempo" }
+        val grade = tempoMetric?.grade ?: if (t.ratio in 2.5..3.6) Grade.OK else Grade.WARN
+        MeasureRow(
+            "Tempo", fmt(t.ratio), ": 1", grade = grade,
+            note = "Montée ${fmt(t.backS, 2)} s, descente ${fmt(t.downS, 2)} s. Repère : environ 3 : 1.",
+        )
+        HLine()
+        MeasureRow("Durée du swing", fmt(t.totalS, 2), "s", note = "De l'adresse à l'impact.")
+        HLine()
     }
 
-    val seen = a.track.filter { it.i <= frame }
-    // On part de la position au repos pour que le tracé démarre bien de la balle.
-    val anchored = if (rest != null && impact != null && frame >= impact) listOf(rest) + seen else seen
-    glowLine(anchored.map { r.at(it.x, it.y) }, Orange)
-    seen.lastOrNull()?.let { drawCircle(Orange, 3.dp.toPx(), r.at(it.x, it.y)) }
+    // Balle : uniquement si le vol a vraiment été mesuré. Les valeurs typiques par club ne sont pas des mesures.
+    val f = a.flight
+    if (f != null && f.measured) {
+        MeasureRow("Distance de vol", "${f.carryM.roundToInt()}", "m", note = "Calculée à partir de la vitesse et de l'angle de départ mesurés.")
+        HLine()
+        MetricLine("Vitesse de balle", "${(f.ballSpeed * 3.6).roundToInt()} km/h")
+        HLine()
+        MetricLine("Angle de départ", "${f.launchDeg.roundToInt()}°")
+        HLine()
+        Text(
+            "Sur l'image : trait plein, balle suivie ; pointillés, vol calculé.",
+            Modifier.padding(vertical = Space.s16), color = Ui.Ink3, style = Typo.body,
+        )
+    } else {
+        Column(Modifier.padding(vertical = Space.s16)) {
+            Text(
+                if (a.status == "no_ball") "Balle non trouvée : distance non mesurée." else "Balle non suivie : distance non mesurée.",
+                color = Ui.Ink2, style = Typo.body,
+            )
+            if (a.status == "no_ball") TextAction("Indiquer la balle", onHint, Modifier.offset(x = -Space.s8))
+        }
+    }
 
-    val origin: BallPoint = a.track.lastOrNull() ?: rest?.takeIf { impact != null } ?: return
-    if (frame <= origin.i || a.tracer.isEmpty()) return
-    val spanUs = min(1_500_000L, m.ptsUs.last() - m.ptsUs[origin.i])
-    val reveal = if (!playing || spanUs <= 0) 1f
-    else ((m.ptsUs[frame] - m.ptsUs[origin.i]).toFloat() / spanUs).coerceIn(0f, 1f)
-    val count = ceil(reveal * a.tracer.size).toInt()
-    glowLine(listOf(r.at(origin.x, origin.y)) + a.tracer.take(count).map { r.at(it.first, it.second) }, Yellow)
+    // Corps : mesures du squelette (le tempo est déjà au-dessus).
+    val body = a.metrics.filter { it.label != "Tempo" }
+    for (mt in body) {
+        HLine()
+        if (mt.value == "—") {
+            Text(mt.detail.ifBlank { mt.label }, Modifier.padding(vertical = Space.s16), color = Ui.Ink2, style = Typo.body)
+        } else {
+            MetricLine(mt.label, mt.value, grade = mt.grade, detail = mt.detail)
+        }
+    }
 }
 
-private fun DrawScope.drawSkeleton(p: PoseFrame, r: Rect) {
-    if (p.lm.size < 33 * 3) return
-    fun ok(k: Int) = p.vis(k) >= 0.3f
-    fun pt(k: Int) = Offset(r.left + p.x(k) * r.width, r.top + p.y(k) * r.height)
-    val bone = Color.White.copy(alpha = .85f)
-    val stroke = 3.dp.toPx()
-    for ((i, j) in Bones) if (ok(i) && ok(j)) drawLine(bone, pt(i), pt(j), stroke, StrokeCap.Round)
-    if (ok(0) && ok(11) && ok(12)) drawLine(bone, pt(0), (pt(11) + pt(12)) / 2f, stroke, StrokeCap.Round)
-    for (k in Joints) if (ok(k)) drawCircle(Green, 4.dp.toPx(), pt(k))
+// -------------------------------------------------------------------- Actions
+
+@Composable
+private fun Actions(onCompare: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    PrimaryButton("Comparer", onCompare, Modifier.fillMaxWidth())
+    Box(Modifier.height(Space.s16))
+    if (confirm) {
+        Text(
+            "Supprimer cette prise ? La vidéo, l'analyse et les dessins seront effacés.",
+            color = Ui.Ink, style = Typo.body,
+        )
+        Row(Modifier.offset(x = -Space.s8), horizontalArrangement = Arrangement.spacedBy(Space.s16)) {
+            TextAction("Supprimer", onDelete)
+            TextAction("Annuler", { confirm = false }, color = Ui.Ink2)
+        }
+    } else {
+        Row(Modifier.offset(x = -Space.s8), horizontalArrangement = Arrangement.spacedBy(Space.s16)) {
+            TextAction("Partager", onShare)
+            TextAction("Supprimer la prise", { confirm = true })
+        }
+    }
+}
+
+@Composable
+private fun MoreActions(
+    m: ClipMeta,
+    analysing: Boolean,
+    onHint: () -> Unit,
+    onReanalyse: () -> Unit,
+    onClub: (Club) -> Unit,
+) {
+    Column(Modifier.offset(x = -Space.s8)) {
+        TextAction("Indiquer la balle", onHint)
+        Text(
+            "Touchez la balle sur l'image : l'analyse sera relancée.",
+            Modifier.padding(start = Space.s8), color = Ui.Ink3, style = Typo.body,
+        )
+        Box(Modifier.height(Space.s16))
+        TextAction("Réanalyser", onReanalyse, enabled = !analysing)
+        if (analysing) {
+            Text("Analyse en cours.", Modifier.padding(start = Space.s8), color = Ui.Ink3, style = Typo.body)
+        }
+    }
+    Box(Modifier.height(Space.s32))
+    Label("Club")
+    Box(Modifier.height(Space.s8))
+    val clubs = Club.entries
+    for (row in clubs.chunked(4)) {
+        Segmented(
+            options = row.map { it.label },
+            selected = row.indexOf(m.club),
+            onSelect = { onClub(row[it]) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(Modifier.height(Space.s8))
+    }
+    Text("Changer de club relance l'analyse.", color = Ui.Ink3, style = Typo.body)
 }

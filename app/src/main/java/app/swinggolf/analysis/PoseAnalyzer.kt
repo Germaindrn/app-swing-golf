@@ -161,18 +161,21 @@ object PoseMetrics {
 
         val addrFrame = frameOf(jAddr)
         val topFrame = frameOf(jTop)
-        val phases = mapOf(
-            "address" to addrFrame,
-            "top" to topFrame,
-            "impact" to impactFrame,
-            "finish" to frameOf(jFin).coerceAtLeast(impactFrame),
-        )
 
         val bA = bodyAt(frames, bodies, addrFrame)
         val bT = bodyAt(frames, bodies, topFrame)
         val bI = bodyAt(frames, bodies, impactFrame)
         // Échelle : le tronc (milieu des épaules → milieu des hanches) mesure environ 50 cm.
         val torso = max(dist(bA.mid(L_SHOULDER, R_SHOULDER), bA.mid(L_HIP, R_HIP)), 1.0)
+
+        val jTake = takeaway(hx, hy, jAddr, jTop, torso)
+        val phases = buildMap {
+            put("address", addrFrame)
+            jTake?.let { put("takeaway", frameOf(it)) }
+            put("top", topFrame)
+            put("impact", impactFrame)
+            put("finish", frameOf(jFin).coerceAtLeast(impactFrame))
+        }
         val cm = { px: Double -> px / torso * 50 }
         val lead = if (meta.leftHanded) "droit" else "gauche"
         val trail = if (meta.leftHanded) "gauche" else "droit"
@@ -187,6 +190,22 @@ object PoseMetrics {
             handsAtTop(cm(bT.y[R_SHOULDER] - bT.hands.y), trail),
         )
         return Result(phases, metrics)
+    }
+
+    /**
+     * Montée (takeaway) : premier échantillon après l'adresse où les mains quittent nettement leur position.
+     * « Nettement » : à plus de 15 % du tronc (≈ 7 cm) de la position d'adresse, sans y revenir avant le sommet.
+     * On remonte ensuite au début de ce mouvement (mains encore à moins de 5 % du tronc, ≈ 2 cm).
+     * Null si le mouvement n'est pas lisible entre l'adresse et le sommet.
+     */
+    private fun takeaway(hx: DoubleArray, hy: DoubleArray, jAddr: Int, jTop: Int, torso: Double): Int? {
+        if (jTop - jAddr < 3) return null
+        val disp = { j: Int -> hypot(hx[j] - hx[jAddr], hy[j] - hy[jAddr]) }
+        val clear = 0.15 * torso
+        val still = 0.05 * torso
+        val jMove = (jAddr + 1 until jTop).firstOrNull { j -> (j until jTop).all { disp(it) > clear } } ?: return null
+        val onset = (jMove downTo jAddr + 1).firstOrNull { disp(it - 1) <= still } ?: return null
+        return onset.takeIf { it in (jAddr + 1) until jTop }
     }
 
     // ---------- Mesures ----------
