@@ -3,9 +3,9 @@ package app.swinggolf.capture
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.SurfaceTexture
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -161,7 +161,7 @@ private fun CameraLayout(
                 Box(
                     Modifier
                         .align(Alignment.Center)
-                        .fillMaxHeight()
+                        .fillMaxHeight(.5f)
                         .width(1.dp)
                         .background(Color.White.copy(alpha = .35f)),
                 )
@@ -214,30 +214,38 @@ private fun CameraPreview(config: HsConfig, vm: CaptureViewModel, modifier: Modi
         }
     }
 
+    // TextureView et non SurfaceView : le tampon de la caméra est en paysage (1920×1080) alors que la vue
+    // est en portrait ; une SurfaceView l'écrase dans un rectangle trop étroit (constaté sur Honor).
+    // La TextureView applique la rotation donnée par la caméra puis remplit exactement la vue (9:16).
     AndroidView(
         modifier = modifier,
         factory = { c ->
-            SurfaceView(c).apply {
+            TextureView(c).apply {
                 keepScreenOn = true
-                holder.addCallback(object : SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder: SurfaceHolder) {
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
                         // Une session ralenti exige un tampon d'aperçu exactement à la taille de la vidéo.
-                        holder.setFixedSize(config.size.width, config.size.height)
-                    }
-
-                    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                        if (width != config.size.width || height != config.size.height) return
-                        ready.value = holder.surface
+                        st.setDefaultBufferSize(config.size.width, config.size.height)
+                        val surface = Surface(st)
+                        ready.value = surface
                         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            vm.onSurfaceReady(holder.surface)
+                            vm.onSurfaceReady(surface)
                         }
                     }
 
-                    override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                        st.setDefaultBufferSize(config.size.width, config.size.height)
+                    }
+
+                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        ready.value?.release()
                         ready.value = null
                         vm.onSurfaceGone()
+                        return true
                     }
-                })
+
+                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                }
             }
         },
     )

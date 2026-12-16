@@ -1,8 +1,10 @@
 package app.swinggolf.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 val Green = Color(0xFF30D158)
@@ -23,4 +25,7 @@ private val Scheme = darkColorScheme(
 )
 
 @Composable
-fun SwingGolfTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Scheme, content = content)
+fun SwingGolfTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Scheme) {
+    // Les écrans dessinent leur fond noir eux-mêmes, hors d'une Surface : le texte doit être blanc par défaut.
+    CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+}

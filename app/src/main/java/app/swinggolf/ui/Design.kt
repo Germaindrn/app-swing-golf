@@ -1,5 +1,6 @@
 package app.swinggolf.ui
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -139,7 +140,36 @@ fun RoundButton(
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, color = if (enabled) contentColor else Muted, fontSize = (size.value * 0.42f).sp, textAlign = TextAlign.Center)
+        val tint = if (enabled) contentColor else Muted
+        // Certaines polices système dessinent ⚙ en émoji couleur : on trace la roue nous-mêmes.
+        if (symbol == "⚙") GearIcon(tint, Modifier.size(size * 0.46f))
+        else Text(symbol, color = tint, fontSize = (size.value * 0.42f).sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Roue crantée monochrome. */
+@Composable
+fun GearIcon(color: Color, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val c = center
+        val r = size.minDimension / 2f
+        val body = r * 0.70f
+        val toothW = r * 0.36f
+        repeat(8) { i ->
+            rotate(i * 45f, c) {
+                drawRoundRect(
+                    color,
+                    topLeft = androidx.compose.ui.geometry.Offset(c.x - toothW / 2, c.y - r),
+                    size = androidx.compose.ui.geometry.Size(toothW, r * 0.5f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(toothW * 0.25f),
+                )
+            }
+        }
+        val hole = r * 0.30f
+        drawCircle(
+            color, (body + hole) / 2f, c,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = body - hole),
+        )
     }
 }
 
