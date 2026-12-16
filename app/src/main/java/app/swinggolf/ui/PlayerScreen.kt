@@ -171,10 +171,15 @@ private fun Review(
     val hasTrack = a != null && (a.track.isNotEmpty() || a.ballRest != null)
     val hasBody = a != null && a.pose.isNotEmpty()
 
+    // Toute la page défile : vidéo, lecture, mesures. En dessin ou en pointage de balle,
+    // on remonte en haut pour voir l'image ; les gestes sur l'image dessinent sans faire défiler.
+    val page = rememberScrollState()
+    LaunchedEffect(drawMode, hintMode) { if (drawMode || hintMode) page.animateScrollTo(0) }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(Ui.Bg)) {
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val areaH = min(maxHeight * VIDEO_SHARE, top + maxWidth / aspect)
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // ---------------------------------------------------------------- Vidéo
             CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
                 Box(Modifier.fillMaxWidth().height(areaH).background(Ui.VideoBg)) {
@@ -280,18 +285,12 @@ private fun Review(
                     onCommit = ::saveDrawings,
                     modifier = Modifier
                         .padding(top = Space.s16)
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
                         .navigationBarsPadding(),
                 )
             } else {
-                val scroll = rememberScrollState()
-                // Ligne de séparation dès que les mesures défilent sous les commandes de lecture.
-                HLine(Modifier.padding(top = Space.s16).padding(horizontal = Space.s24).alpha(if (scroll.value > 0) 1f else 0f))
                 Column(
                     Modifier
-                        .weight(1f)
-                        .verticalScroll(scroll)
+                        .padding(top = Space.s16)
                         .padding(horizontal = Space.s24)
                         .padding(top = Space.s8, bottom = Space.s32)
                         .navigationBarsPadding(),
@@ -324,6 +323,8 @@ private fun Review(
                 }
             }
         }
+        // Bande video-bg sous la barre d'état : ses icônes restent claires quand la vidéo est sortie de l'écran.
+        Box(Modifier.fillMaxWidth().height(top).background(Ui.VideoBg))
     }
 
     if (moreOpen) {
