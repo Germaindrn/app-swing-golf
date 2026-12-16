@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
@@ -73,9 +74,10 @@ fun GlassToggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit, des
 /** Étiquette de verre, non interactive (« Cette prise », « Référence »). */
 @Composable
 fun GlassTag(text: String, modifier: Modifier = Modifier) {
-    GlassSurface(modifier) {
+    // Une seule ligne, quitte à déborder d'une vidéo étroite (portrait à côté d'un paysage).
+    GlassSurface(modifier.wrapContentWidth(Alignment.Start, unbounded = true)) {
         Box(Modifier.padding(horizontal = Space.s16, vertical = Space.s8)) {
-            Text(text, color = Ui.OnVideo, style = Typo.bodyStrong)
+            Text(text, color = Ui.OnVideo, style = Typo.bodyStrong, maxLines = 1, softWrap = false)
         }
     }
 }
