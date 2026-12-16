@@ -1,256 +1,268 @@
 package app.swinggolf.ui
 
-import android.graphics.BitmapFactory
-import android.text.format.DateUtils
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.swinggolf.analysis.AnalysisQueue
-import app.swinggolf.data.Analysis
-import app.swinggolf.data.ClipMeta
 import app.swinggolf.data.ClipStore
 import app.swinggolf.data.Settings
+import app.swinggolf.ui.home.ClubFilter
+import app.swinggolf.ui.home.Demo
+import app.swinggolf.ui.home.HeroSwing
+import app.swinggolf.ui.home.HomeClip
+import app.swinggolf.ui.home.MoreRow
+import app.swinggolf.ui.home.Session
+import app.swinggolf.ui.home.SessionHeader
+import app.swinggolf.ui.home.SettingsSheet
+import app.swinggolf.ui.home.SwingRow
+import app.swinggolf.ui.home.SwingSummary
+import app.swinggolf.ui.home.TempoChart
+import app.swinggolf.ui.home.TempoPoint
+import app.swinggolf.ui.home.demoClips
+import app.swinggolf.ui.home.demoMode
+import app.swinggolf.ui.home.isDemoId
+import app.swinggolf.ui.home.sessionsOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.roundToInt
+import java.util.concurrent.ConcurrentHashMap
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Lignes visibles d'une ancienne séance avant « Voir les autres swings ». */
+private const val FOLDED_ROWS = 3
+
+/**
+ * Historique (DESIGN.md §4.3) : séances de la plus récente à la plus ancienne, gros plan sur la
+ * dernière, filtre par club, graphique du tempo quand il y a assez de séances, et une seule
+ * action principale épinglée en bas : « Enregistrer ».
+ */
 @Composable
 fun HomeScreen(onCapture: () -> Unit, onOpenClip: (String) -> Unit, onDiagnostic: () -> Unit) {
     val ctx = LocalContext.current
     val store = remember { ClipStore.get(ctx) }
-    val clips by store.clips.collectAsStateWithLifecycle()
-    val progress by AnalysisQueue.progress.collectAsStateWithLifecycle()
+    val demo = remember { demoMode(ctx) }
+    val metas by store.clips.collectAsStateWithLifecycle()
     val version by store.version.collectAsStateWithLifecycle()
-    var showSettings by remember { mutableStateOf(false) }
+    val progress by AnalysisQueue.progress.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
 
-    // Swings regroupés par jour, du plus récent au plus ancien.
-    val byDay = remember(clips) { clips.groupBy { dayLabel(it.createdMs) }.toList() }
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(span = { GridItemSpan(2) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Swing Golf", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        if (clips.isEmpty()) "Ton coach de practice" else "${clips.size} swing${if (clips.size > 1) "s" else ""} enregistré${if (clips.size > 1) "s" else ""}",
-                        color = Muted, fontSize = 15.sp,
-                    )
-                }
-                RoundButton("⚙", onClick = { showSettings = true }, background = Surface1)
-            }
-        }
-        item(span = { GridItemSpan(2) }) {
-            Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
-                BigButton("●  Filmer des swings", onClick = onCapture)
-            }
-        }
-
-        if (clips.isEmpty()) {
-            item(span = { GridItemSpan(2) }) { EmptyState() }
-        }
-        for ((day, list) in byDay) {
-            item(span = { GridItemSpan(2) }) { SectionLabel(day, Modifier.padding(top = 4.dp)) }
-            items(list, key = { it.id }) { c -> ClipTile(c, store, version, progress[c.id], onOpenClip) }
+    // Résumés des analyses, relus seulement quand un fichier d'analyse change.
+    val cache = remember { ConcurrentHashMap<String, Pair<Long, SwingSummary>>() }
+    val summaries by produceState<Map<String, SwingSummary>?>(null, metas, version) {
+        value = withContext(Dispatchers.IO) {
+            metas.mapNotNull { m ->
+                val f = store.analysisFile(m.id)
+                val modified = f.lastModified().takeIf { f.exists() } ?: return@mapNotNull null
+                val hit = cache[m.id]?.takeIf { it.first == modified }?.second
+                val s = hit ?: store.analysis(m.id)?.let(SwingSummary::of)?.also { cache[m.id] = modified to it }
+                s?.let { m.id to it }
+            }.toMap()
         }
     }
 
+    val clips = remember(metas, summaries, progress, demo) {
+        val read = summaries != null
+        val real = metas.map { HomeClip(it.id, it.createdMs, it.club, summaries?.get(it.id), progress[it.id], read) }
+        when (demo) {
+            Demo.NONE -> real
+            Demo.EMPTY -> emptyList()
+            Demo.SESSIONS -> real + demoClips(real.firstOrNull()?.createdMs ?: System.currentTimeMillis())
+        }
+    }
+
+    HomeContent(
+        clips = clips,
+        store = store,
+        version = version,
+        onCapture = onCapture,
+        onOpenClip = { if (!isDemoId(it)) onOpenClip(it) },
+        onSettings = { showSettings = true },
+    )
+
     if (showSettings) {
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = Surface1,
+        SettingsSheet(
+            Settings(ctx),
+            onDismiss = { showSettings = false },
+            onDiagnostic = { showSettings = false; onDiagnostic() },
+        )
+    }
+}
+
+@Composable
+private fun HomeContent(
+    clips: List<HomeClip>,
+    store: ClipStore?,
+    version: Int,
+    onCapture: () -> Unit,
+    onOpenClip: (String) -> Unit,
+    onSettings: () -> Unit,
+) {
+    // Filtre : « Tous » puis les seuls clubs présents, dans l'ordre du sac.
+    val clubs = remember(clips) { clips.map { it.club }.distinct().sortedBy { it.ordinal } }
+    var clubName by rememberSaveable { mutableStateOf<String?>(null) }
+    val club = clubs.firstOrNull { it.name == clubName }
+    val sessions = remember(clips, club) {
+        sessionsOf(clips).mapNotNull { s ->
+            val kept = if (club == null) s.clips else s.clips.filter { it.club == club }
+            if (kept.isEmpty()) null else Session(s.key, kept)
+        }
+    }
+    // Graphique seulement s'il montre une vraie évolution : 3 séances avec un tempo au minimum.
+    val tempo = remember(sessions) {
+        sessions.mapNotNull { s -> s.meanTempo?.let { TempoPoint(s.endMs, it) } }.take(10).reversed()
+    }
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
+
+    val list = rememberLazyListState()
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Ui.Bg)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            state = list,
+            contentPadding = PaddingValues(bottom = nav + Touch.key + Space.s32 + Space.s16),
         ) {
-            SettingsSheet(Settings(ctx), onDiagnostic = { showSettings = false; onDiagnostic() })
+            item(key = "header") { Header(onSettings) }
+            item(key = "gap-header") { Gap(Space.s48) }
+
+            if (clips.isEmpty()) {
+                item(key = "empty") { EmptyState() }
+                return@LazyColumn
+            }
+
+            if (clubs.size > 1) {
+                item(key = "filter") {
+                    ClubFilter(
+                        options = listOf("Tous") + clubs.map { it.label },
+                        selected = if (club == null) 0 else clubs.indexOf(club) + 1,
+                        onSelect = { i -> clubName = if (i == 0) null else clubs[i - 1].name },
+                    )
+                }
+                item(key = "gap-filter") { Gap(Space.s32) }
+            }
+
+            sessions.forEachIndexed { k, s ->
+                if (k == 0) {
+                    latestSession(s, store, version, onOpenClip)
+                    if (tempo.size >= 3) {
+                        item(key = "gap-chart") { Gap(Space.s48) }
+                        item(key = "chart") { TempoChart(tempo) }
+                    }
+                    item(key = "gap-latest") { Gap(Space.s48) }
+                } else {
+                    val open = s.key in expanded || s.clips.size <= FOLDED_ROWS + 1
+                    olderSession(s, store, version, onOpenClip, open) { expanded = expanded + s.key }
+                    item(key = "gap-${s.key}") { Gap(Space.s32) }
+                }
+            }
+        }
+
+        // Action principale unique, épinglée en bas sur le fond de l'écran.
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Ui.Bg)) {
+            if (list.canScrollForward) HLine()
+            Box(Modifier.navigationBarsPadding().padding(horizontal = Space.s24, vertical = Space.s16)) {
+                PrimaryButton("Enregistrer", onCapture, Modifier.fillMaxWidth())
+            }
         }
     }
 }
 
-private fun dayLabel(ms: Long): String = when {
-    DateUtils.isToday(ms) -> "Aujourd'hui"
-    DateUtils.isToday(ms + DateUtils.DAY_IN_MILLIS) -> "Hier"
-    else -> SimpleDateFormat("EEEE d MMMM", Locale.FRANCE).format(Date(ms))
+@Composable
+private fun Header(onSettings: () -> Unit) {
+    // L'icône a une cible de 48 : décalée de 8 vers le bord, son tracé reste près de la marge de 24.
+    Row(
+        Modifier.fillMaxWidth().padding(start = Space.s24, end = Space.s8, top = Space.s16),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("SwingLog", Modifier.weight(1f).semantics { heading() }, color = Ui.Ink, style = Typo.headline)
+        IconAction(Lucide.Settings2, "Réglages", onSettings, tint = Ui.Ink)
+    }
 }
 
 @Composable
 private fun EmptyState() {
-    Panel(Modifier.padding(top = 12.dp), padding = 20.dp) {
-        Text("⛳", fontSize = 40.sp)
-        Spacer(Modifier.height(8.dp))
-        Text("Prêt pour ton premier swing", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(12.dp))
-        listOf(
-            "Pose le téléphone sur un support, derrière toi, face à la cible.",
-            "À 2–3 m de la balle, à hauteur de hanche, tout ton corps dans le cadre.",
-            "Tape : chaque swing est enregistré tout seul au bruit de l'impact.",
-        ).forEachIndexed { i, s ->
-            Row(Modifier.padding(vertical = 4.dp)) {
-                Text("${i + 1}", color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.width(22.dp))
-                Text(s, color = Muted, fontSize = 15.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ClipTile(c: ClipMeta, store: ClipStore, version: Int, p: AnalysisQueue.Progress?, onOpen: (String) -> Unit) {
-    val thumb by produceState<ImageBitmap?>(null, c.id, version) {
-        value = withContext(Dispatchers.IO) {
-            store.thumb(c.id).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
-        }
-    }
-    val analysis by produceState<Analysis?>(null, c.id, version) {
-        value = withContext(Dispatchers.IO) { store.analysis(c.id) }
-    }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(3f / 4)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Surface1)
-            .clickable { onOpen(c.id) },
-    ) {
-        thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-            ?: Text("⛳", fontSize = 32.sp, modifier = Modifier.align(Alignment.Center))
-        Box(Modifier.fillMaxSize().background(BottomScrim))
-
-        Pill(c.club.label, Modifier.align(Alignment.TopStart).padding(8.dp), color = GlassBg)
-
-        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            val fl = analysis?.flight
-            when {
-                p != null -> {
-                    Text(p.step, color = Color.White, fontSize = 13.sp)
-                    LinearProgressIndicator(
-                        progress = { p.fraction },
-                        color = Green,
-                        trackColor = Color(0x33FFFFFF),
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    )
-                }
-                fl != null -> {
-                    Text("${fl.carryM.roundToInt()} m", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("${(fl.ballSpeed * 3.6).roundToInt()} km/h", color = Color(0xCCFFFFFF), fontSize = 13.sp)
-                }
-                analysis?.status == "no_ball" -> Text("Balle non trouvée", color = Orange, fontSize = 13.sp)
-                analysis?.status == "error" -> Text("Analyse impossible", color = Red, fontSize = 13.sp)
-                analysis == null -> Text("Pas analysé", color = Muted, fontSize = 13.sp)
-            }
-            val tempo = analysis?.metrics?.firstOrNull { it.label == "Tempo" }
-            Text(
-                SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(c.createdMs)) + (tempo?.let { " · tempo ${it.value}" } ?: ""),
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsSheet(s: Settings, onDiagnostic: () -> Unit) {
-    var left by remember { mutableStateOf(s.leftHanded) }
-    var fullHd by remember { mutableStateOf(s.fullHd) }
-    var fps by remember { mutableStateOf(s.fps) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 16.dp)
-            .navigationBarsPadding(),
-    ) {
-        Text("Réglages", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-
-        SectionLabel("Golfeur")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Gaucher")
-                Text("Inverse le sens pour l'analyse du corps", color = Muted, fontSize = 13.sp)
-            }
-            Switch(
-                checked = left,
-                onCheckedChange = { left = it; s.leftHanded = it },
-                colors = SwitchDefaults.colors(checkedTrackColor = Green),
-            )
-        }
-
-        SectionLabel("Vidéo")
-        Text("Définition", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-        OldSegmented(listOf("1080p", "720p"), if (fullHd) 0 else 1, { fullHd = it == 0; s.fullHd = fullHd })
-        Spacer(Modifier.height(12.dp))
-        Text("Cadence", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-        OldSegmented(listOf("240 im/s", "120 im/s"), if (fps == 240) 0 else 1, { fps = if (it == 0) 240 else 120; s.fps = fps })
+    Column(Modifier.padding(horizontal = Space.s24).widthIn(max = 480.dp)) {
+        Text("Aucun swing enregistré.", color = Ui.Ink, style = Typo.title)
+        Gap(Space.s8)
         Text(
-            "240 im/s en 1080p donne le plus d'images pour suivre la balle. Passe en 720p si le téléphone chauffe.",
-            color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
+            "Posez le téléphone à hauteur de hanche, derrière la balle, puis appuyez sur Enregistrer.",
+            color = Ui.Ink2,
+            style = Typo.body,
         )
-
-        SectionLabel("Outils")
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Surface2)
-                .clickable(onClick = onDiagnostic)
-                .padding(14.dp),
-        ) {
-            Text("Diagnostic caméra  ›")
-        }
     }
+}
+
+@Composable
+private fun Gap(h: androidx.compose.ui.unit.Dp) = Box(Modifier.height(h))
+
+/** Séance la plus récente : gros plan sur le dernier swing, puis les autres en lignes. */
+private fun LazyListScope.latestSession(
+    s: Session,
+    store: ClipStore?,
+    version: Int,
+    onOpen: (String) -> Unit,
+) {
+    item(key = "head-${s.key}") { SessionHeader(s) }
+    item(key = "gap-head-${s.key}") { Gap(Space.s16) }
+    val hero = s.clips.first()
+    item(key = hero.id) { HeroSwing(hero, store, version, onOpen) }
+    val rest = s.clips.drop(1)
+    if (rest.isNotEmpty()) item(key = "gap-hero") { Gap(Space.s16) }
+    rest.forEachIndexed { i, c ->
+        item(key = c.id) { SwingRow(c, store, version, onOpen, divider = i < rest.lastIndex) }
+    }
+}
+
+/** Ancienne séance : lignes compactes, repliées au-delà de quelques swings. */
+private fun LazyListScope.olderSession(
+    s: Session,
+    store: ClipStore?,
+    version: Int,
+    onOpen: (String) -> Unit,
+    open: Boolean,
+    onExpand: () -> Unit,
+) {
+    item(key = "head-${s.key}") { SessionHeader(s) }
+    item(key = "gap-head-${s.key}") { Gap(Space.s8) }
+    val shown = if (open) s.clips else s.clips.take(FOLDED_ROWS)
+    shown.forEachIndexed { i, c ->
+        item(key = c.id) { SwingRow(c, store, version, onOpen, divider = i < shown.lastIndex || !open) }
+    }
+    if (!open) item(key = "more-${s.key}") { MoreRow(s.clips.size - shown.size, onExpand) }
 }
