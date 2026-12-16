@@ -20,6 +20,7 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.util.Range
 import android.util.Size
@@ -41,7 +42,8 @@ import kotlin.coroutines.resumeWithException
 /** Réglage de capture retenu pour ce téléphone. */
 data class HsConfig(val camId: String, val size: Size, val fps: Int, val evRange: Range<Int>, val evStep: Double, val sensorOrientation: Int)
 
-data class LiveInfo(val exposureNs: Long = 0, val iso: Int = 0, val bufferedSec: Double = 0.0)
+/** [measuredFps] : cadence réellement reçue de l'encodeur, mesurée sur le tampon. */
+data class LiveInfo(val exposureNs: Long = 0, val iso: Int = 0, val bufferedSec: Double = 0.0, val measuredFps: Double = 0.0)
 
 /** Ce que l'appelant fournit au moment de sauvegarder. */
 data class SaveInfo(val rotation: Int, val pitchDeg: Double, val club: Club, val leftHanded: Boolean)
@@ -67,14 +69,21 @@ class HighSpeedRecorder(private val ctx: Context) {
     @Volatile private var outFormat: MediaFormat? = null
     @Volatile private var cropWidth = 0
     @Volatile private var realtimeClock = true
+    @Volatile private var lagRealtimeUs = Long.MIN_VALUE
+    @Volatile private var lagMonotonicUs = Long.MIN_VALUE
 
     private class Packet(val ptsUs: Long, val key: Boolean, val data: ByteArray)
     private val packets = ArrayDeque<Packet>()
     /** Mémoire tampon : 8 s de clip + la marge d'une image clé et le temps d'écrire. */
     private val ringUs = 11_000_000L
 
+    @Volatile private var lastLogMs = 0L
     private val _live = MutableStateFlow(LiveInfo())
     val live: StateFlow<LiveInfo> = _live
+
+    /** Cadences ralenti que ce téléphone sait vraiment tenir (120, 240 i/s), sans jamais en inventer. */
+    fun availableFps(wantFullHd: Boolean): List<Int> =
+        listOf(120, 240).filter { chooseConfig(wantFullHd, it)?.fps == it }
 
     /** Choisit la caméra arrière et le mode ralenti le plus proche de ce qui est demandé. */
     fun chooseConfig(wantFullHd: Boolean, wantFps: Int): HsConfig? {
@@ -118,6 +127,8 @@ class HighSpeedRecorder(private val ctx: Context) {
         config = cfg
         preview = previewSurface
         synchronized(packets) { packets.clear() }
+        lagRealtimeUs = Long.MIN_VALUE
+        lagMonotonicUs = Long.MIN_VALUE
         outFormat = null
 
         val ch = cm.getCameraCharacteristics(cfg.camId)
@@ -195,15 +206,25 @@ class HighSpeedRecorder(private val ctx: Context) {
                 result.get(CaptureResult.SCALER_CROP_REGION)?.let { cropWidth = it.width() }
                 val exp = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
                 val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: 0
-                val buffered = synchronized(packets) {
-                    if (packets.size < 2) 0.0 else (packets.last().ptsUs - packets.first().ptsUs) / 1e6
+                val (buffered, count) = synchronized(packets) {
+                    (if (packets.size < 2) 0.0 else (packets.last().ptsUs - packets.first().ptsUs) / 1e6) to packets.size
                 }
-                _live.value = LiveInfo(exp, iso, buffered)
+                val fps = if (buffered > 0.5) (count - 1) / buffered else 0.0
+                _live.value = LiveInfo(exp, iso, buffered, fps)
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastLogMs > 5000 && fps > 0) {
+                    lastLogMs = now
+                    Log.i(TAG, "cadence mesurée %.1f i/s (demandée ${cfg.fps}), tampon %.1f s".format(java.util.Locale.ROOT, fps, buffered))
+                }
             }
         }, camHandler)
     }
 
     private fun addPacket(p: Packet) = synchronized(packets) {
+        // Écart entre l'arrivée de l'image et son horodatage, dans les deux horloges du système.
+        // Constaté sur Honor 200 Pro : la caméra se dit « REALTIME » mais l'encodeur horodate en monotone.
+        lagRealtimeUs = SystemClock.elapsedRealtimeNanos() / 1000 - p.ptsUs
+        lagMonotonicUs = System.nanoTime() / 1000 - p.ptsUs
         packets.addLast(p)
         // On retire les plus anciens par groupes commençant à une image clé, en gardant au moins ringUs.
         while (true) {
@@ -215,8 +236,18 @@ class HighSpeedRecorder(private val ctx: Context) {
     }
 
     /** Heure actuelle dans l'horloge des images (µs), à partir de l'heure système donnée. */
-    fun clockUs(elapsedRealtimeNs: Long, monotonicNs: Long): Long =
-        (if (realtimeClock) elapsedRealtimeNs else monotonicNs) / 1000
+    fun clockUs(elapsedRealtimeNs: Long, monotonicNs: Long): Long {
+        val rt = lagRealtimeUs
+        val mono = lagMonotonicUs
+        return when {
+            // Horloge des images = une des horloges du système : on la prend telle quelle.
+            rt in 0..MAX_LAG_US && (realtimeClock || mono !in 0..MAX_LAG_US) -> elapsedRealtimeNs / 1000
+            mono in 0..MAX_LAG_US -> monotonicNs / 1000
+            // Aucune ne correspond : décalage mesuré sur la dernière image reçue (inclut le retard de l'encodeur).
+            rt != Long.MIN_VALUE -> elapsedRealtimeNs / 1000 - rt
+            else -> (if (realtimeClock) elapsedRealtimeNs else monotonicNs) / 1000
+        }
+    }
 
     fun newestPtsUs(): Long? = synchronized(packets) { packets.lastOrNull()?.ptsUs }
 
@@ -230,6 +261,7 @@ class HighSpeedRecorder(private val ctx: Context) {
             val fmt = outFormat ?: return@withContext null
             val all = synchronized(packets) { packets.toList() }
             if (all.isEmpty()) return@withContext null
+            Log.i(TAG, "save [$startUs, $endUs] tampon [${all.first().ptsUs}, ${all.last().ptsUs}] ${all.size} images, retard rt=$lagRealtimeUs mono=$lagMonotonicUs")
             var first = all.indexOfLast { it.key && it.ptsUs <= startUs }
             if (first < 0) first = all.indexOfFirst { it.key }.takeIf { it >= 0 } ?: return@withContext null
             val clip = all.subList(first, all.size).filter { it.ptsUs <= endUs }
@@ -346,5 +378,7 @@ class HighSpeedRecorder(private val ctx: Context) {
 
     companion object {
         private const val TAG = "HighSpeedRecorder"
+        /** Retard maximal plausible entre la prise d'une image et son arrivée en sortie d'encodeur. */
+        private const val MAX_LAG_US = 1_000_000L
     }
 }

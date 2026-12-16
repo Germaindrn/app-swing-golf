@@ -54,7 +54,8 @@ class ImpactDetector(private val ctx: Context, private val onImpact: (Long, Long
         thread = Thread({
             val buf = ShortArray(chunk)
             var background = 0.01f
-            var lastTrigger = 0L
+            // Pas de déclenchement pendant la mise en route du micro (clic de démarrage, bruit de fond pas encore estimé).
+            var lastTrigger = SystemClock.elapsedRealtime() - 3000 + WARMUP_MS
             var shown = 0f
             rec.startRecording()
             while (running) {
@@ -85,6 +86,10 @@ class ImpactDetector(private val ctx: Context, private val onImpact: (Long, Long
             rec.stop()
             rec.release()
         }, "impact-detector").apply { start() }
+    }
+
+    private companion object {
+        const val WARMUP_MS = 600L
     }
 
     fun stop() {

@@ -47,6 +47,18 @@ class Settings(ctx: Context) {
     var sensitivity: Int
         get() = p.getInt("sens", 5)
         set(v) = p.edit().putInt("sens", v).apply()
+    /** Repères d'alignement affichés sur l'aperçu de la caméra. */
+    var grid: Boolean
+        get() = p.getBoolean("grid", true)
+        set(v) = p.edit().putBoolean("grid", v).apply()
+    /** Déclenchement : "AUTO" (au son de l'impact) ou "MANUAL". */
+    var captureMode: String
+        get() = p.getString("captureMode", "AUTO") ?: "AUTO"
+        set(v) = p.edit().putString("captureMode", v).apply()
+    /** Vrai une fois la phrase d'aide de l'écran Enregistrer vue (elle ne s'affiche qu'une fois). */
+    var captureHintSeen: Boolean
+        get() = p.getBoolean("captureHint", false)
+        set(v) = p.edit().putBoolean("captureHint", v).apply()
 }
 
 /** Ce qu'on sait d'un clip au moment de l'enregistrement (fichier <id>.json). */
