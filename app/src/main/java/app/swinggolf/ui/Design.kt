@@ -515,11 +515,28 @@ fun MeasureRow(
         Box(Modifier.height(Space.s8))
         Row(verticalAlignment = Alignment.Bottom) {
             MetricValue(value, unit, Modifier.alignByBaseline(), color = statusColor(grade))
-            val status = statusText(grade)
-            if (status.isNotEmpty()) {
-                Text(status, Modifier.alignByBaseline().padding(start = Space.s16), color = Ui.Warn, style = Typo.bodyStrong)
-            }
+            StatusNote(grade, Modifier.alignByBaseline().padding(start = Space.s16))
         }
         if (note != null) Text(note, Modifier.padding(top = Space.s8).widthIn(max = 480.dp), color = Ui.Ink3, style = Typo.body)
+    }
+}
+
+/**
+ * Écart signalé en petit texte : pastille warn de 8 + mot en ink-2. Le warn seul ne tient pas
+ * 4,5:1 sur bg clair (3,3:1) : en grand chiffre (≥ 24 px, seuil 3:1) il peut colorer la valeur,
+ * en petit texte jamais. Rien n'est affiché quand la valeur est dans la cible.
+ */
+@Composable
+fun StatusNote(grade: Grade, modifier: Modifier = Modifier, onVideo: Boolean = false) {
+    val text = statusText(grade)
+    if (text.isEmpty()) return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(Ui.Warn))
+        Text(
+            text,
+            Modifier.padding(start = Space.s8),
+            color = if (onVideo) Ui.OnVideo2 else Ui.Ink2,
+            style = Typo.bodyStrong,
+        )
     }
 }

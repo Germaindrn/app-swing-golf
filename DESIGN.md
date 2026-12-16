@@ -85,6 +85,8 @@ Règles :
 - Un seul accent. Tout le reste est en neutres.
 - ok / warn / error ne servent qu'à indiquer un écart mesuré ou un état système. Jamais décoratifs.
 - L'accent n'est jamais utilisé en fond de grande surface, bordure ou badge.
+- warn (#B7791F) ne tient que 3,3:1 sur bg clair : il colore les grands chiffres (≥ 24 px, seuil 3:1) et les pastilles,
+  jamais un petit texte. Un écart en petit texte = pastille warn de 8 + mot en ink-2 (composant StatusNote).
 - Contraste texte ≥ 4,5:1, y compris sur la vidéo (utiliser scrim).
 
 ### Typographie
