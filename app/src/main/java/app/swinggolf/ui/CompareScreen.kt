@@ -59,7 +59,6 @@ import app.swinggolf.ui.review.ClipVideo
 import app.swinggolf.ui.review.FramePlayer
 import app.swinggolf.ui.review.GlassIcon
 import app.swinggolf.ui.review.GlassTag
-import app.swinggolf.ui.review.LightNavigationBar
 import app.swinggolf.ui.review.MeasureSkeleton
 import app.swinggolf.ui.review.Speeds
 import app.swinggolf.ui.review.SwingPhase
@@ -88,7 +87,6 @@ private const val VIDEO_SHARE = 0.58f
 @Composable
 fun CompareScreen(clipId: String, refId: String?, onBack: () -> Unit, onPickRef: (String) -> Unit) {
     BackHandler(onBack = onBack)
-    LightNavigationBar()
     val ctx = LocalContext.current
     val store = remember { ClipStore.get(ctx) }
     val a = remember(clipId) { store.get(clipId) }

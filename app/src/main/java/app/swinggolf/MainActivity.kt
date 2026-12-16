@@ -45,13 +45,18 @@ class MainActivity : ComponentActivity() {
                     screen = "clip:$id"
                 }
 
-                // Écrans vidéo ou mode sombre : icônes de barre d'état claires ; sinon foncées sur bg.
+                // Barre d'état : icônes claires sur la vidéo ou en mode sombre, foncées sur bg clair.
+                // Barre de navigation : sur la caméra elle est sur video-bg ; en revue et comparaison
+                // elle est sur le bas bg de l'écran, donc elle suit le thème.
                 val video = screen == "capture" || screen.startsWith("clip:") || screen.startsWith("compare:")
                 val dark = Ui.isDark
-                LaunchedEffect(video, dark) {
-                    val style = if (video || dark) SystemBarStyle.dark(AColor.TRANSPARENT)
-                    else SystemBarStyle.light(AColor.TRANSPARENT, Ui.Ink.toArgb())
-                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                LaunchedEffect(screen, dark) {
+                    val light = SystemBarStyle.light(AColor.TRANSPARENT, Ui.Ink.toArgb())
+                    val darkStyle = SystemBarStyle.dark(AColor.TRANSPARENT)
+                    enableEdgeToEdge(
+                        statusBarStyle = if (video || dark) darkStyle else light,
+                        navigationBarStyle = if (screen == "capture" || dark) darkStyle else light,
+                    )
                 }
 
                 when {

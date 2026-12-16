@@ -177,7 +177,7 @@ class ClipStore private constructor(ctx: Context) {
     }
 
     fun delete(id: String) {
-        listOf(video(id), metaFile(id), analysisFile(id), thumb(id)).forEach { it.delete() }
+        listOf(video(id), metaFile(id), analysisFile(id), thumb(id), File(dir, "$id.draw.json")).forEach { it.delete() }
         refresh()
     }
 

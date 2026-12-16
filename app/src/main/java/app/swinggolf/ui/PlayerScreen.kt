@@ -54,7 +54,6 @@ import app.swinggolf.ui.review.DrawingRow
 import app.swinggolf.ui.review.DrawingSheet
 import app.swinggolf.ui.review.GlassIcon
 import app.swinggolf.ui.review.GlassToggle
-import app.swinggolf.ui.review.LightNavigationBar
 import app.swinggolf.ui.review.MeasureSkeleton
 import app.swinggolf.ui.review.MetricLine
 import app.swinggolf.ui.review.Speeds
@@ -84,7 +83,6 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit, onCompare: (String) -> Unit
     val store = remember { ClipStore.get(ctx) }
     var meta by remember { mutableStateOf(store.get(clipId)) }
     BackHandler(onBack = onBack)
-    LightNavigationBar()
 
     val m = meta
     if (m == null || m.frameCount == 0) {
