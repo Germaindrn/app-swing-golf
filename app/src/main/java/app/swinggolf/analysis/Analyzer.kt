@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.hypot
+import kotlin.math.max
 
 /** File d'attente des analyses : une à la fois, en arrière-plan. */
 object AnalysisQueue {
@@ -63,26 +65,39 @@ class ClipAnalyzer(private val ctx: Context) {
     fun analyse(meta: ClipMeta, progress: (String, Float) -> Unit): Analysis {
         val path = store.video(meta.id).absolutePath
         val n = meta.frameCount
-        val poseStep = 2
-        val thumbAt = if (meta.triggerIndex >= 0) (meta.triggerIndex - meta.fps / 2).coerceAtLeast(0) else n / 2
+        val trig = meta.triggerIndex
+        // Corps : une image sur deux autour du swing (2,5 s avant l'impact, 1,5 s après), plus espacé ailleurs.
+        val swingFrom = if (trig >= 0) trig - (meta.fps * 2.5).toInt() else 0
+        val swingTo = if (trig >= 0) trig + (meta.fps * 1.5).toInt() else n
+        fun poseHere(i: Int) = if (trig < 0) i % 3 == 0 else if (i in swingFrom..swingTo) i % 2 == 0 else i % 6 == 0
+        // Balle : recherche une fois par seconde (elle n'est peut-être pas encore posée au début du clip).
+        fun searchHere(i: Int) = i % meta.fps == 0
+        val thumbAt = (if (trig >= 0) trig - meta.fps / 2 else n / 2).coerceIn(0, n - 1)
+        var thumbSaved = false
 
-        var candidates: List<Candidate> = emptyList()
-        var contrasts: List<FloatArray> = emptyList()
+        val candidates = mutableListOf<Candidate>()
+        val contrasts = mutableListOf<FloatArray>()
         val pose = mutableListOf<PoseFrame>()
 
         // --- Passe 1 ---
         PoseRunner(ctx).use { runner ->
-            FrameDecoder.decode(path, meta, 0, n - 1, color = { it == 0 || it % poseStep == 0 }) { i, f ->
-                if (i == 0) {
+            FrameDecoder.decode(path, meta, 0, n - 1, color = { searchHere(it) || poseHere(it) }) { i, f ->
+                if (searchHere(i) && candidates.size < 20) {
                     val hint = meta.ballHint?.let { it.first * f.w to it.second * f.h }
-                    candidates = BallTracker.findCandidates(f, hint)
-                    contrasts = candidates.map { FloatArray(n) }
+                    for (c in BallTracker.findCandidates(f, hint)) {
+                        if (candidates.any { hypot(it.x - c.x, it.y - c.y) < max(it.d, 8.0) }) continue
+                        candidates += c
+                        contrasts += FloatArray(n) { Float.NaN }
+                    }
                 }
                 for ((k, c) in candidates.withIndex()) contrasts[k][i] = BallTracker.contrast(f, c.x, c.y, c.d).toFloat()
-                if (i % poseStep == 0) {
+                if (poseHere(i)) {
                     val bmp = f.toBitmap(384)
                     runner.detect(bmp, meta.ptsUs[i] / 1000)?.let { pose += PoseFrame(i, it) }
-                    if (i == thumbAt - thumbAt % poseStep) saveThumb(meta.id, bmp)
+                    if (!thumbSaved && i >= thumbAt) {
+                        saveThumb(meta.id, bmp)
+                        thumbSaved = true
+                    }
                     bmp.recycle()
                 }
                 if (i % 24 == 0) progress("Corps et balle…", 0.8f * i / n)

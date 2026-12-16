@@ -188,7 +188,7 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(sensitivity = v, threshold = detector.threshold) }
     }
 
-    /** Mode manuel : garde les 5 dernières secondes du tampon. */
+    /** Mode manuel : garde les dernières secondes du tampon. */
     fun keepLastSeconds() {
         if (activeSurface == null || !saving.compareAndSet(false, true)) return
         val now = recorder.newestPtsUs()
@@ -198,7 +198,7 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
         }
         statusJob?.cancel()
         _state.update { it.copy(status = CaptureStatus.SAVING) }
-        viewModelScope.launch { saveClip(startUs = now - 5_000_000, endUs = now, triggerUs = null) }
+        viewModelScope.launch { saveClip(startUs = now - MANUAL_US, endUs = now, triggerUs = null) }
     }
 
     /** Appelé par le détecteur, sur son propre fil. */
@@ -208,8 +208,8 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             statusJob?.cancel()
             _state.update { it.copy(status = CaptureStatus.DETECTED) }
-            delay(POST_ROLL_MS) // laisse le temps au finish d'être filmé
-            saveClip(startUs = triggerUs - 2_500_000, endUs = triggerUs + 1_500_000, triggerUs = triggerUs)
+            delay(AFTER_US / 1000 + 150) // laisse le temps au finish d'être filmé
+            saveClip(startUs = triggerUs - BEFORE_US, endUs = triggerUs + AFTER_US, triggerUs = triggerUs)
         }
     }
 
@@ -289,7 +289,12 @@ class CaptureViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private companion object {
-        const val POST_ROLL_MS = 1600L
+    companion object {
+        /** Durée gardée avant l'impact : la mise en place et toute la montée. */
+        const val BEFORE_US = 5_000_000L
+        /** Durée gardée après l'impact : le finish et le vol de la balle. */
+        const val AFTER_US = 3_000_000L
+        /** Mode manuel : ce qui précède l'appui sur le bouton. */
+        const val MANUAL_US = 8_000_000L
     }
 }

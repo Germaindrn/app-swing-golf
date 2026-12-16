@@ -3,39 +3,52 @@ package app.swinggolf.ui
 import android.graphics.Color as AndroidColor
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -60,10 +74,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -81,11 +99,10 @@ import androidx.media3.ui.PlayerView
 import app.swinggolf.analysis.AnalysisQueue
 import app.swinggolf.data.Analysis
 import app.swinggolf.data.BallPoint
-import app.swinggolf.data.Club
 import app.swinggolf.data.ClipMeta
 import app.swinggolf.data.ClipStore
+import app.swinggolf.data.Club
 import app.swinggolf.data.Flight
-import app.swinggolf.data.Grade
 import app.swinggolf.data.Metric
 import app.swinggolf.data.PoseFrame
 import kotlinx.coroutines.Dispatchers
@@ -98,12 +115,18 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val Yellow = Color(0xFFFFD60A)
-
-private val Speeds = listOf("1/8" to 0.125f, "1/4" to 0.25f, "1/2" to 0.5f, "×1" to 1f)
+private val Speeds = listOf("1/8" to 0.125f, "1/4" to 0.25f, "1/2" to 0.5f, "1×" to 1f)
 private const val DEFAULT_SPEED = 0.25f
 
-private val Phases = listOf("address" to "Adresse", "top" to "Sommet", "impact" to "Impact", "finish" to "Finish")
+/** Phases du swing : clé dans Analysis.phases, libellé et couleur du repère sur la barre de lecture. */
+private class Phase(val key: String, val label: String, val color: Color)
+
+private val Phases = listOf(
+    Phase("address", "Adresse", Blue),
+    Phase("top", "Sommet", Yellow),
+    Phase("impact", "Impact", Red),
+    Phase("finish", "Finish", Green),
+)
 
 /** Segments du squelette (indices des points MediaPipe Pose). */
 private val Bones = listOf(
@@ -113,7 +136,9 @@ private val Bones = listOf(
 )
 private val Joints = listOf(0) + (11..16) + (23..28)
 
-@OptIn(UnstableApi::class)
+/** Chiffres à chasse fixe : le compteur d'images ne « danse » pas pendant la lecture. */
+private val Tabular = TextStyle(fontFeatureSettings = "tnum")
+
 @Composable
 fun PlayerScreen(clipId: String, onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -125,13 +150,22 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit) {
     if (m == null || m.frameCount == 0) {
         Column(
             Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TextButton(onClick = onBack) { Text("‹ Retour") }
+            RoundButton("‹", onBack)
             Text("Ce clip n'existe plus.", color = Muted)
         }
         return
     }
+    ClipPlayer(m, store, onMetaChange = { meta = it }, onBack = onBack)
+}
 
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@OptIn(UnstableApi::class)
+@Composable
+private fun ClipPlayer(m: ClipMeta, store: ClipStore, onMetaChange: (ClipMeta) -> Unit, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val clipId = m.id
     val scope = rememberCoroutineScope()
     val version by store.version.collectAsStateWithLifecycle()
     val progressMap by AnalysisQueue.progress.collectAsStateWithLifecycle()
@@ -193,35 +227,101 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit) {
     }
 
     fun updateMeta(newMeta: ClipMeta) {
-        meta = newMeta
+        onMetaChange(newMeta)
         scope.launch {
             withContext(Dispatchers.IO) { store.saveMeta(newMeta) }
             AnalysisQueue.enqueue(ctx, clipId)
         }
     }
 
+    val phases = remember(analysis) {
+        analysis?.let { a ->
+            Phases.mapNotNull { p ->
+                val i = a.phases[p.key] ?: a.impactIndex.takeIf { p.key == "impact" }
+                i?.let { p to it }
+            }
+        }.orEmpty()
+    }
+
     var showTrace by remember { mutableStateOf(true) }
     var showBody by remember { mutableStateOf(true) }
     var tapMode by remember { mutableStateOf(false) }
+    var chromeVisible by remember { mutableStateOf(true) }
+    var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    val scaffoldState = rememberBottomSheetScaffoldState()
+    val sheetState = scaffoldState.bottomSheetState
+    val sheetExpanded = sheetState.targetValue == SheetValue.Expanded
+    fun collapseSheet() {
+        scope.launch { sheetState.partialExpand() }
+    }
+
+    // Plein écran : commandes masquées (toucher l'image) ou désignation de la balle.
+    val immersive = tapMode || !chromeVisible
+
+    // Le dernier BackHandler actif l'emporte : mode balle, puis feuille ouverte, puis retour.
+    BackHandler(enabled = sheetExpanded) { collapseSheet() }
     BackHandler(enabled = tapMode) { tapMode = false }
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        val aspect = m.displayW.toFloat() / m.displayH
-        val videoHeight = min(maxWidth / aspect, maxHeight * 0.45f)
+    fun startBallTap() {
+        // La balle n'est visible qu'avant le swing : on revient à l'adresse.
+        seekToFrame(analysis?.phases?.get("address") ?: 0)
+        tapMode = true
+        collapseSheet()
+    }
 
-        Column(Modifier.fillMaxSize()) {
-            // --- Barre du haut ---
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 16.dp)) {
-                TextButton(onClick = onBack) { Text("‹ Retour", fontSize = 16.sp) }
-                Text(m.title, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                Text(m.club.label, color = Muted, fontSize = 15.sp)
-            }
+    // Hauteur de la feuille repliée = son en-tête mesuré + barre de navigation ; 0 en plein écran.
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(0.dp) }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val peek by animateDpAsState(if (immersive) 0.dp else headerHeight + navBottom, label = "peek")
 
-            // --- Vidéo et dessin superposé ---
-            Box(Modifier.fillMaxWidth().height(videoHeight).background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val sheetMaxHeight = maxHeight * 0.85f
+        BottomSheetScaffold(
+            scaffoldState = scaffoldState,
+            sheetPeekHeight = peek,
+            sheetShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            sheetContainerColor = Surface1,
+            sheetContentColor = Color.White,
+            sheetShadowElevation = 0.dp,
+            sheetDragHandle = null,
+            sheetSwipeEnabled = !immersive,
+            containerColor = Color.Black,
+            contentColor = Color.White,
+            sheetContent = {
+                Column(Modifier.fillMaxWidth().heightIn(max = sheetMaxHeight)) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+                    ) {
+                        SheetHandle(onClick = {
+                            scope.launch { if (sheetExpanded) sheetState.partialExpand() else sheetState.expand() }
+                        })
+                        SheetHeader(analysis, loaded, progress, onAnalyse = { AnalysisQueue.enqueue(ctx, clipId) })
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp)
+                            .navigationBarsPadding()
+                            .padding(bottom = 24.dp),
+                    ) {
+                        SheetBody(
+                            m = m,
+                            analysis = analysis,
+                            onClub = { c -> if (c != m.club) updateMeta(m.copy(club = c)) },
+                            onBallTap = ::startBallTap,
+                        )
+                    }
+                }
+            },
+        ) {
+            Box(Modifier.fillMaxSize().padding(bottom = peek)) {
+                val aspect = m.displayW.toFloat() / m.displayH
                 AndroidView(
                     factory = { c ->
                         PlayerView(c).apply {
@@ -234,21 +334,26 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit) {
                     },
                     modifier = Modifier.matchParentSize(),
                 )
-                val onBallTap by rememberUpdatedState { x: Double, y: Double ->
-                    updateMeta(m.copy(ballHint = x to y))
-                    tapMode = false
+
+                // Toucher l'image : désigne la balle en mode balle, sinon affiche / masque les commandes.
+                val onVideoTap by rememberUpdatedState<(Offset, Size) -> Unit> { p, area ->
+                    if (tapMode) {
+                        val r = fitRect(area.width, area.height, aspect)
+                        if (r.contains(p)) {
+                            val hint = ((p.x - r.left) / r.width).toDouble() to ((p.y - r.top) / r.height).toDouble()
+                            updateMeta(m.copy(ballHint = hint))
+                            tapMode = false
+                        }
+                    } else {
+                        chromeVisible = !chromeVisible
+                        if (!chromeVisible) collapseSheet()
+                    }
                 }
                 Canvas(
                     Modifier
                         .matchParentSize()
-                        .pointerInput(tapMode, aspect) {
-                            if (!tapMode) return@pointerInput
-                            detectTapGestures { p ->
-                                val r = fitRect(size.width.toFloat(), size.height.toFloat(), aspect)
-                                if (r.contains(p)) {
-                                    onBallTap(((p.x - r.left) / r.width).toDouble(), ((p.y - r.top) / r.height).toDouble())
-                                }
-                            }
+                        .pointerInput(Unit) {
+                            detectTapGestures { p -> onVideoTap(p, Size(size.width.toFloat(), size.height.toFloat())) }
                         },
                 ) {
                     val a = analysis ?: return@Canvas
@@ -259,141 +364,154 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit) {
                     }
                     if (showTrace) drawTracer(a, m, frame, playing, r)
                 }
-                if (tapMode) {
+
+                // --- Barre du haut ---
+                AnimatedVisibility(
+                    visible = !immersive,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(8.dp)
-                            .background(Color.Black.copy(alpha = .7f), RoundedCornerShape(14.dp))
-                            .padding(start = 12.dp),
+                            .fillMaxWidth()
+                            .background(TopScrim)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 28.dp),
                     ) {
-                        Text("Touche la balle sur l'image (avant le swing)", fontSize = 14.sp)
-                        TextButton(onClick = { tapMode = false }) { Text("Annuler") }
-                    }
-                }
-            }
-
-            // --- Commandes ---
-            Column(Modifier.padding(horizontal = 12.dp)) {
-                Text(
-                    "Image ${frame + 1} / ${m.frameCount} · ${"%.3f".format(Locale.FRANCE, m.ptsUs[frame] / 1e6)} s",
-                    color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-                )
-                Slider(
-                    value = frame.toFloat(),
-                    onValueChange = { seekToFrame(it.roundToInt()) },
-                    valueRange = 0f..max(last, 1).toFloat(),
-                )
-                Row(
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    TextButton(onClick = { seekToFrame(frame - 10) }) { Text("◀◀") }
-                    TextButton(onClick = { seekToFrame(frame - 1) }) { Text("◀ 1") }
-                    Button(onClick = { if (playing) player.pause() else player.play() }) {
-                        // ︎ : forme texte, pas emoji
-                        Text(if (playing) "❚❚" else "▶︎", fontSize = 18.sp)
-                    }
-                    TextButton(onClick = { seekToFrame(frame + 1) }) { Text("1 ▶") }
-                    TextButton(onClick = { seekToFrame(frame + 10) }) { Text("▶▶") }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                ) {
-                    Speeds.forEach { (label, s) ->
-                        FilterChip(
-                            selected = speed == s,
-                            onClick = { speed = s; player.setPlaybackSpeed(s) },
-                            label = { Text(label) },
-                        )
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    analysis?.let { a ->
-                        Phases.forEach { (key, label) ->
-                            val i = a.phases[key] ?: if (key == "impact") a.impactIndex else null
-                            if (i != null) {
-                                FilterChip(selected = false, onClick = { seekToFrame(i) }, label = { Text(label) })
-                            }
+                        RoundButton("‹", onBack)
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(m.club.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(m.title, color = Muted, fontSize = 13.sp, maxLines = 1)
                         }
-                    }
-                    Spacer(Modifier.width(6.dp))
-                    FilterChip(selected = showTrace, onClick = { showTrace = !showTrace }, label = { Text("Tracé") })
-                    FilterChip(selected = showBody, onClick = { showBody = !showBody }, label = { Text("Corps") })
-                }
-            }
-
-            // --- Résultats ---
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                progress?.let { p ->
-                    item {
-                        Section {
-                            Text(p.step, fontSize = 15.sp)
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-                val a = analysis
-                if (a == null && loaded && progress == null) {
-                    item {
-                        Button(onClick = { AnalysisQueue.enqueue(ctx, clipId) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Analyser")
-                        }
-                    }
-                }
-
-                item {
-                    Section {
-                        Text("Balle", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                        Spacer(Modifier.height(8.dp))
-                        a?.let { BallResult(it) }
-                        Spacer(Modifier.height(10.dp))
-                        Text("Club", color = Muted, fontSize = 13.sp)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        ) {
-                            Club.entries.forEach { c ->
-                                FilterChip(
-                                    selected = m.club == c,
-                                    onClick = { if (m.club != c) updateMeta(m.copy(club = c)) },
-                                    label = { Text(c.label) },
+                        Box {
+                            RoundButton("⋯", { menuOpen = true })
+                            DropdownMenu(
+                                expanded = menuOpen,
+                                onDismissRequest = { menuOpen = false },
+                                containerColor = Surface2,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Indiquer la balle") },
+                                    onClick = { menuOpen = false; startBallTap() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Réanalyser") },
+                                    enabled = progress == null,
+                                    onClick = { menuOpen = false; AnalysisQueue.enqueue(ctx, clipId) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Supprimer", color = Red) },
+                                    onClick = { menuOpen = false; confirmDelete = true },
                                 )
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedButton(
-                            onClick = {
-                                // La balle n'est visible qu'avant le swing : on revient à l'adresse.
-                                seekToFrame(a?.phases?.get("address") ?: 0)
-                                tapMode = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Indiquer la balle") }
                     }
                 }
 
-                if (a != null && a.metrics.isNotEmpty()) {
-                    item {
-                        Section {
-                            Text("Corps", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                            Spacer(Modifier.height(6.dp))
-                            a.metrics.forEach { MetricRow(it) }
+                // --- Bandeau du mode balle ---
+                AnimatedVisibility(
+                    visible = tapMode,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(12.dp),
+                ) {
+                    Glass(Modifier.fillMaxWidth()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        ) {
+                            Text(
+                                "Touche la balle sur l'image, avant le swing",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { tapMode = false }) { Text("Annuler", color = Yellow) }
                         }
                     }
                 }
 
-                item {
-                    TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Supprimer", color = Red)
+                // --- Commandes de lecture ---
+                AnimatedVisibility(
+                    visible = !immersive,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BottomScrim)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                            .padding(start = 12.dp, end = 12.dp, top = 40.dp, bottom = 12.dp),
+                    ) {
+                        if (phases.isNotEmpty()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            ) {
+                                phases.forEach { (p, i) ->
+                                    Pill(p.label, selected = frame == i, color = GlassBg, onClick = { seekToFrame(i) })
+                                }
+                            }
+                        }
+                        Glass(
+                            Modifier
+                                .fillMaxWidth()
+                                // Absorbe les touches entre les boutons : sinon elles masqueraient les commandes.
+                                .pointerInput(Unit) { detectTapGestures { } },
+                        ) {
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Text(
+                                    "%.3f s · image %d/%d".format(Locale.FRANCE, m.ptsUs[frame] / 1e6, frame + 1, m.frameCount),
+                                    color = Muted,
+                                    fontSize = 12.sp,
+                                    style = Tabular,
+                                )
+                                FrameScrubber(frame, last, phases, onSeek = ::seekToFrame)
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    StepButton("−10") { seekToFrame(frame - 10) }
+                                    StepButton("−1") { seekToFrame(frame - 1) }
+                                    RoundButton(
+                                        // U+FE0E : forme texte, pas emoji
+                                        if (playing) "❚❚" else "▶︎",
+                                        { if (playing) player.pause() else player.play() },
+                                        size = 60.dp,
+                                        background = Color.White,
+                                        contentColor = Color.Black,
+                                    )
+                                    StepButton("+1") { seekToFrame(frame + 1) }
+                                    StepButton("+10") { seekToFrame(frame + 10) }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Segmented(
+                                        options = Speeds.map { it.first },
+                                        selected = Speeds.indexOfFirst { it.second == speed },
+                                        onSelect = { i ->
+                                            speed = Speeds[i].second
+                                            player.setPlaybackSpeed(speed)
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Pill("Tracé", selected = showTrace, onClick = { showTrace = !showTrace })
+                                    Pill("Corps", selected = showBody, onClick = { showBody = !showBody })
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -403,8 +521,9 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            containerColor = Surface1,
             title = { Text("Supprimer ce swing ?") },
-            text = { Text("La vidéo et son analyse seront effacées.") },
+            text = { Text("La vidéo et son analyse seront effacées.", color = Muted) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -415,107 +534,233 @@ fun PlayerScreen(clipId: String, onBack: () -> Unit) {
                     }
                 }) { Text("Supprimer", color = Red) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuler") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annuler", color = Color.White) } },
         )
     }
 }
 
 @Composable
-private fun BallResult(a: Analysis) {
-    val f = a.flight
-    when {
-        f != null -> FlightTiles(f)
-        a.status == "no_ball" -> {
-            Text("Balle non trouvée", color = Orange, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Utilise « Indiquer la balle » pour la montrer sur l'image : l'analyse sera relancée.",
-                color = Muted, fontSize = 13.sp,
-            )
-        }
-        a.message.isNotEmpty() -> Text(a.message, color = if (a.ok) Muted else Red, fontSize = 14.sp)
-    }
+private fun StepButton(label: String, onClick: () -> Unit) =
+    RoundButton(label, onClick, size = 46.dp, background = Color.White.copy(alpha = .08f))
+
+/** Barre de lecture image par image, avec un repère coloré par phase du swing. */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FrameScrubber(frame: Int, last: Int, markers: List<Pair<Phase, Int>>, onSeek: (Int) -> Unit) {
+    // Valeur locale pendant le glissement : la position du lecteur suit avec un léger retard.
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val span = max(last, 1).toFloat()
+    Slider(
+        value = dragging ?: frame.toFloat(),
+        onValueChange = {
+            dragging = it
+            onSeek(it.roundToInt())
+        },
+        onValueChangeFinished = { dragging = null },
+        valueRange = 0f..span,
+        thumb = { Box(Modifier.size(18.dp).background(Color.White, CircleShape)) },
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(18.dp)) {
+                val cy = size.height / 2
+                val line = 4.dp.toPx()
+                val played = (state.value / span).coerceIn(0f, 1f) * size.width
+                drawLine(Color.White.copy(alpha = .22f), Offset(0f, cy), Offset(size.width, cy), line, StrokeCap.Round)
+                drawLine(Color.White, Offset(0f, cy), Offset(played, cy), line, StrokeCap.Round)
+                val half = 7.dp.toPx()
+                for ((p, i) in markers) {
+                    val x = size.width * i / span
+                    drawLine(p.color, Offset(x, cy - half), Offset(x, cy + half), 3.dp.toPx(), StrokeCap.Round)
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
-private fun FlightTiles(f: Flight) {
-    val dir = when {
-        abs(f.dirDeg) < 1 -> "droit"
-        f.dirDeg > 0 -> "${abs(f.dirDeg).roundToInt()}° à droite"
-        else -> "${abs(f.dirDeg).roundToInt()}° à gauche"
+private fun SheetHandle(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(top = 10.dp, bottom = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(width = 36.dp, height = 5.dp).background(Color.White.copy(alpha = .3f), CircleShape))
     }
-    // Vitesses stockées en m/s.
-    val tiles = listOf(
-        "Carry" to "≈ ${f.carryM.roundToInt()} m",
-        "Balle" to "${(f.ballSpeed * 3.6).roundToInt()} km/h",
-        "Club" to "≈ ${(f.clubSpeed * 3.6).roundToInt()} km/h",
-        "Départ" to "${f.launchDeg.roundToInt()}°",
-        "Direction" to dir,
-        "Hauteur max" to "${f.apexM.roundToInt()} m",
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (label, value) ->
-                    Column(
-                        Modifier
-                            .weight(1f)
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(label, color = Muted, fontSize = 13.sp)
-                        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+}
+
+/** En-tête toujours visible de la feuille : progression, bouton d'analyse ou chiffres clés. */
+@Composable
+private fun SheetHeader(
+    analysis: Analysis?,
+    loaded: Boolean,
+    progress: AnalysisQueue.Progress?,
+    onAnalyse: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        when {
+            progress != null -> {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(progress.step, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("${(progress.fraction * 100).roundToInt()} %", color = Muted, fontSize = 13.sp, style = Tabular)
+                }
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { progress.fraction },
+                    color = Green,
+                    trackColor = Surface2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            analysis == null -> if (loaded) BigButton("Analyser", onAnalyse)
+            else -> {
+                if (analysis.flight == null) {
+                    val (text, color) = when {
+                        analysis.status == "no_ball" -> "Balle non trouvée · indique-la avec ⋯" to Orange
+                        analysis.message.isNotEmpty() -> analysis.message to (if (analysis.ok) Muted else Red)
+                        else -> "Pas de mesure de balle" to Muted
+                    }
+                    Text(
+                        text,
+                        color = color,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val stats = keyStats(analysis)
+                if (stats.isNotEmpty()) {
+                    if (analysis.flight == null) Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        stats.forEach { (value, label) -> StatTile(value, label, Modifier.weight(1f)) }
                     }
                 }
             }
         }
+    }
+}
+
+/** Trois chiffres au plus pour la feuille repliée : carry, vitesse de balle, tempo (ou vitesse du club). */
+private fun keyStats(a: Analysis): List<Pair<String, String>> {
+    val f = a.flight
+    val tempo = a.metrics.firstOrNull { it.label == "Tempo" }
+    return buildList {
+        if (f != null) {
+            add("${f.carryM.roundToInt()} m" to "Carry")
+            add("${kmh(f.ballSpeed)}" to "Balle km/h")
+        }
+        when {
+            tempo != null -> add(tempo.value.replace(" ", "") to "Tempo")
+            f != null -> add("${kmh(f.clubSpeed)}" to "Club km/h")
+        }
+    }
+}
+
+/** Contenu visible une fois la feuille ouverte. */
+@Composable
+private fun SheetBody(m: ClipMeta, analysis: Analysis?, onClub: (Club) -> Unit, onBallTap: () -> Unit) {
+    if (analysis != null) {
+        SectionLabel("Balle")
+        val f = analysis.flight
+        when {
+            f != null -> FlightDetails(f)
+            analysis.status == "no_ball" -> {
+                Text("Balle non trouvée", color = Orange, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(
+                    "Montre-la sur l'image : l'analyse sera relancée.",
+                    color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+                )
+                Pill("Indiquer la balle", onClick = onBallTap)
+            }
+            analysis.message.isNotEmpty() -> Text(analysis.message, color = if (analysis.ok) Muted else Red, fontSize = 14.sp)
+        }
+    }
+
+    SectionLabel("Club")
+    ChoiceRow(
+        items = Club.entries.map { it.label },
+        selected = m.club.ordinal,
+        onSelect = { onClub(Club.entries[it]) },
+    )
+    Text(
+        "Changer de club relance l'analyse.",
+        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 8.dp),
+    )
+
+    val metrics = analysis?.metrics.orEmpty()
+    if (metrics.isNotEmpty()) {
+        SectionLabel("Corps")
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Surface2)) {
+            metrics.forEachIndexed { i, mt ->
+                if (i > 0) HorizontalDivider(color = Color.White.copy(alpha = .08f), modifier = Modifier.padding(start = 34.dp))
+                MetricRow(mt)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlightDetails(f: Flight) {
+    val tiles = listOf(
+        "≈ ${f.carryM.roundToInt()} m" to "Carry",
+        "${kmh(f.ballSpeed)}" to "Balle km/h",
+        "≈ ${kmh(f.clubSpeed)}" to "Club km/h",
+        "${f.launchDeg.roundToInt()}°" to "Départ",
+        direction(f.dirDeg) to "Direction",
+        "${f.apexM.roundToInt()} m" to "Hauteur max",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (value, label) -> StatTile(value, label, Modifier.weight(1f)) }
+            }
+        }
         if (!f.measured) {
             Text(
-                "⚠️ Valeurs typiques pour ce club : la balle n'a pas pu être mesurée assez longtemps",
+                "Valeurs typiques pour ce club : la balle n'a pas pu être suivie assez longtemps.",
                 color = Orange, fontSize = 13.sp,
             )
         }
         Text(
-            "La direction de départ reflète surtout l'orientation de la face du club à l'impact " +
-                "(si le téléphone visait bien la cible).",
-            color = Muted, fontSize = 13.sp,
+            "La direction reflète surtout l'orientation de la face du club à l'impact, si le téléphone visait la cible.",
+            color = Muted, fontSize = 12.sp,
         )
     }
 }
 
 @Composable
 private fun MetricRow(mt: Metric) {
-    val (icon, color) = when (mt.grade) {
-        Grade.OK -> "✅" to Green
-        Grade.WARN -> "⚠️" to Orange
-        Grade.BAD -> "❌" to Red
-        Grade.INFO -> "ℹ️" to Muted
-    }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .background(color.copy(alpha = .14f), RoundedCornerShape(14.dp))
-            .padding(10.dp),
-    ) {
-        Text(icon, fontSize = 18.sp)
-        Spacer(Modifier.width(10.dp))
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Box(Modifier.padding(top = 6.dp).size(8.dp).background(gradeColor(mt.grade), CircleShape))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(mt.label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Text(mt.value, color = color, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Row {
+                Text(mt.label, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                Text(
+                    mt.value,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 12.dp),
+                )
             }
-            if (mt.detail.isNotEmpty()) Text(mt.detail, color = Muted, fontSize = 13.sp)
+            if (mt.detail.isNotEmpty()) {
+                Text(mt.detail, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+            }
         }
     }
 }
 
-@Composable
-private fun Section(content: @Composable () -> Unit) {
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.fillMaxWidth(),
-    ) { Column(Modifier.padding(16.dp)) { content() } }
+/** Vitesses stockées en m/s. */
+private fun kmh(ms: Double) = (ms * 3.6).roundToInt()
+
+/** Direction de départ, positif = à droite de la ligne de visée. */
+private fun direction(deg: Double) = when {
+    abs(deg) < 1 -> "Droit"
+    deg > 0 -> "${abs(deg).roundToInt()}° droite"
+    else -> "${abs(deg).roundToInt()}° gauche"
 }
 
 /** Rectangle occupé par l'image (mode FIT, centrée) dans une zone w × h. */

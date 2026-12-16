@@ -128,6 +128,7 @@ object BallTracker {
 
     /**
      * La balle frappée est celle dont le contraste chute d'un coup et reste bas : elle a quitté sa place.
+     * contrasts : une série par candidat, NaN avant l'image où il a été repéré.
      * Renvoie (indice du candidat, image de l'impact), ou null.
      */
     fun findImpact(contrasts: List<FloatArray>, frames: Int, triggerIndex: Int, fps: Int): Pair<Int, Int>? {
@@ -135,11 +136,12 @@ object BallTracker {
         val hold = (fps * 0.25).toInt().coerceAtLeast(10)
         for ((ci, c) in contrasts.withIndex()) {
             val n = min(frames, c.size)
-            if (n < hold * 2) continue
-            val base = c.copyOfRange(0, max(hold, n / 3)).sorted().let { it[it.size / 2] }
+            val s = (0 until n).firstOrNull { !c[it].isNaN() } ?: continue
+            if (n - s < hold * 2) continue
+            val base = c.copyOfRange(s, s + max(hold, (n - s) / 3)).sorted().let { it[it.size / 2] }
             if (base < 18) continue
             var impact = -1
-            for (t in 1 until n - hold) {
+            for (t in s + 1 until n - hold) {
                 if (c[t] > base * 0.45) continue
                 // Au moins 80 % des images suivantes sans balle, et elle ne revient pas jusqu'à la fin.
                 val after = (t until min(n, t + hold)).count { c[it] < base * 0.5 }

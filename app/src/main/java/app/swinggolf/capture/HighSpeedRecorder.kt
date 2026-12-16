@@ -70,7 +70,8 @@ class HighSpeedRecorder(private val ctx: Context) {
 
     private class Packet(val ptsUs: Long, val key: Boolean, val data: ByteArray)
     private val packets = ArrayDeque<Packet>()
-    private val ringUs = 8_000_000L
+    /** Mémoire tampon : 8 s de clip + la marge d'une image clé et le temps d'écrire. */
+    private val ringUs = 11_000_000L
 
     private val _live = MutableStateFlow(LiveInfo())
     val live: StateFlow<LiveInfo> = _live

@@ -54,7 +54,7 @@ import app.swinggolf.diag.TestResult
 import app.swinggolf.diag.shutterText
 
 @Composable
-fun DiagnosticScreen(vm: DiagnosticViewModel = viewModel()) {
+fun DiagnosticScreen(onBack: () -> Unit, vm: DiagnosticViewModel = viewModel()) {
     val ctx = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     var granted by remember {
@@ -74,6 +74,8 @@ fun DiagnosticScreen(vm: DiagnosticViewModel = viewModel()) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            RoundButton("‹", onClick = onBack, background = Surface1)
+            Spacer(Modifier.height(12.dp))
             Text("Diagnostic caméra", fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Ce que le téléphone permet vraiment à une application : cadence, ralenti, temps de pose.",
