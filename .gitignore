@@ -11,3 +11,6 @@
 .cxx/
 *.apk
 *.aab
+
+# Worktrees des agents Claude Code
+.claude/worktrees/

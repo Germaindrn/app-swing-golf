@@ -13,6 +13,9 @@ Ne jamais inventer de couleur, police, espacement ou rayon hors de ce fichier.
   - Caméra : le fond du verre est échantillonné à 30 i/s (une image sur 8 à 240 i/s), jamais à la cadence capteur.
   - Sans GPU compatible (Android < 13) : repli sur le scrim uni.
   - Jamais de verre sur les écrans clairs (Historique, réglages) : là, la règle 2.10 s'applique.
+- **Mode sombre selon le thème de l'appareil (demandé le 16/12/2026).** Le clair reste le mode par défaut ;
+  quand le système est en sombre, les neutres et les statuts passent sur la palette sombre ci-dessous (§3).
+  L'accent, video-bg, scrim et tout ce qui est posé sur la vidéo ne changent pas.
 
 ## 1. Identité
 
@@ -60,6 +63,23 @@ Ne jamais inventer de couleur, police, espacement ou rayon hors de ce fichier.
 | ok | #2F7D4F | Statut sémantique uniquement |
 | warn | #B7791F | Statut sémantique uniquement |
 | error | #B3261E | Erreur système uniquement |
+
+#### Palette sombre (thème sombre de l'appareil)
+
+| Token | Valeur | Contraste sur bg |
+|---|---|---|
+| bg | #141512 | — |
+| surface | #1D1E1A | — |
+| ink | #F6F5F2 | 16,8:1 |
+| ink-2 | #C9C7C0 | 10,8:1 |
+| ink-3 | #9C9E95 | 6,8:1 |
+| line | #34352F | séparateur |
+| ok | #5DB07E | 7,0:1 |
+| warn | #D49A3C | 7,4:1 |
+| error | #E8675D | 5,7:1 |
+
+Inchangés en sombre : accent, accent-pressed, on-accent (4,75:1 sur accent), video-bg, scrim.
+Texte et icônes sur la vidéo : surface claire #FCFBF9 dans les deux modes.
 
 Règles :
 - Un seul accent. Tout le reste est en neutres.

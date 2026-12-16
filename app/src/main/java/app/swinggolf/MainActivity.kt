@@ -1,6 +1,7 @@
 package app.swinggolf
 
 import android.graphics.Color as AColor
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -15,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import app.swinggolf.capture.CaptureScreen
 import app.swinggolf.ui.CompareScreen
+import app.swinggolf.ui.DarkPalette
+import app.swinggolf.ui.LightPalette
 import app.swinggolf.ui.DiagnosticScreen
 import app.swinggolf.ui.HomeScreen
 import app.swinggolf.ui.PlayerScreen
@@ -25,6 +28,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Palette claire ou sombre selon le thème de l'appareil, posée avant le premier affichage.
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        Ui.palette = if (night) DarkPalette else LightPalette
         setContent {
             SwingGolfTheme {
                 // Navigation simple : "home", "capture", "diag", "clip:<id>" ou "compare:<id>[:<ref>]".
@@ -39,10 +45,11 @@ class MainActivity : ComponentActivity() {
                     screen = "clip:$id"
                 }
 
-                // Écrans vidéo (fond video-bg) : icônes de barre d'état claires ; ailleurs, foncées sur bg.
+                // Écrans vidéo ou mode sombre : icônes de barre d'état claires ; sinon foncées sur bg.
                 val video = screen == "capture" || screen.startsWith("clip:") || screen.startsWith("compare:")
-                LaunchedEffect(video) {
-                    val style = if (video) SystemBarStyle.dark(AColor.TRANSPARENT)
+                val dark = Ui.isDark
+                LaunchedEffect(video, dark) {
+                    val style = if (video || dark) SystemBarStyle.dark(AColor.TRANSPARENT)
                     else SystemBarStyle.light(AColor.TRANSPARENT, Ui.Ink.toArgb())
                     enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 }

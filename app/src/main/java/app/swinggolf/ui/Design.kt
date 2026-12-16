@@ -34,6 +34,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,29 +66,82 @@ import java.util.Locale
  * Aucun écran ne doit utiliser de couleur, taille, espacement ou rayon qui ne vienne pas d'ici.
  */
 
-/** Couleurs (DESIGN.md §3). */
+/** Palette d'un mode (DESIGN.md §3 : clair par défaut, sombre selon le thème de l'appareil). */
+class Palette(
+    val bg: Color,
+    val surface: Color,
+    val ink: Color,
+    val ink2: Color,
+    val ink3: Color,
+    val line: Color,
+    val ok: Color,
+    val warn: Color,
+    val error: Color,
+    val dark: Boolean,
+)
+
+val LightPalette = Palette(
+    bg = Color(0xFFF6F5F2),
+    surface = Color(0xFFFCFBF9),
+    ink = Color(0xFF232420),
+    ink2 = Color(0xFF4A4C46),
+    ink3 = Color(0xFF6B6D65),
+    line = Color(0xFFE3E1DB),
+    ok = Color(0xFF2F7D4F),
+    warn = Color(0xFFB7791F),
+    error = Color(0xFFB3261E),
+    dark = false,
+)
+
+/** Mode sombre : fond video-bg, encres claires, statuts éclaircis pour garder ≥ 4,5:1. */
+val DarkPalette = Palette(
+    bg = Color(0xFF141512),
+    surface = Color(0xFF1D1E1A),
+    ink = Color(0xFFF6F5F2),
+    ink2 = Color(0xFFC9C7C0),
+    ink3 = Color(0xFF9C9E95),
+    line = Color(0xFF34352F),
+    ok = Color(0xFF5DB07E),
+    warn = Color(0xFFD49A3C),
+    error = Color(0xFFE8675D),
+    dark = true,
+)
+
+/**
+ * Couleurs (DESIGN.md §3). Les neutres et les statuts suivent le thème de l'appareil : ce sont des
+ * getters, à relire à chaque usage (ne jamais les copier dans une val). L'accent, la vidéo et tout
+ * ce qui se pose sur la vidéo sont identiques dans les deux modes.
+ */
 object Ui {
-    val Bg = Color(0xFFF6F5F2)
-    val Surface = Color(0xFFFCFBF9)
-    val Ink = Color(0xFF232420)
-    val Ink2 = Color(0xFF4A4C46)
-    val Ink3 = Color(0xFF6B6D65)
-    val Line = Color(0xFFE3E1DB)
+    /** Palette courante ; choisie par [SwingGolfTheme] selon le thème système. */
+    var palette by mutableStateOf(LightPalette)
+        internal set
+
+    val Bg get() = palette.bg
+    val Surface get() = palette.surface
+    val Ink get() = palette.ink
+    val Ink2 get() = palette.ink2
+    val Ink3 get() = palette.ink3
+    val Line get() = palette.line
+    val Ok get() = palette.ok
+    val Warn get() = palette.warn
+    val Error get() = palette.error
+    val isDark get() = palette.dark
+
     val Accent = Color(0xFFC8431D)
     val AccentPressed = Color(0xFFA93713)
     val OnAccent = Color(0xFFFCFBF9)
     val VideoBg = Color(0xFF141512)
     val Scrim = Color(0x99141512)
-    val Ok = Color(0xFF2F7D4F)
-    val Warn = Color(0xFFB7791F)
-    val Error = Color(0xFFB3261E)
 
-    /** Texte et icônes posés sur la vidéo (jamais de blanc pur) : la teinte surface. */
-    val OnVideo = Surface
-    /** Texte secondaire sur la vidéo, sur scrim ou verre : la teinte line. */
-    val OnVideo2 = Line
+    /** Texte et icônes posés sur la vidéo (jamais de blanc pur), dans les deux modes. */
+    val OnVideo = Color(0xFFFCFBF9)
+    /** Texte secondaire sur la vidéo, sur scrim ou verre. */
+    val OnVideo2 = Color(0xFFE3E1DB)
     /** Repères d'alignement : lignes blanches à 60 %. */
-    val Guide = Surface.copy(alpha = .6f)
+    val Guide = OnVideo.copy(alpha = .6f)
+    /** Voile sous une feuille ouverte, identique dans les deux modes. */
+    val SheetScrim = VideoBg.copy(alpha = .32f)
 }
 
 /** Grille de 8 (DESIGN.md §3 Espacement). Marges d'écran : s24. */
@@ -131,7 +186,8 @@ val Instrument = FontFamily(
 object Typo {
     private const val TNUM = "tnum"
     val metric = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(600), fontSize = 48.sp, lineHeight = 52.sp, fontFeatureSettings = TNUM)
-    val unit = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(500), fontSize = 24.sp, lineHeight = 28.sp, color = Ui.Ink2)
+    /** Getter : la couleur ink-2 dépend du mode. */
+    val unit get() = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(500), fontSize = 24.sp, lineHeight = 28.sp, color = Ui.Ink2)
     val headline = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(600), fontSize = 28.sp, lineHeight = 34.sp)
     val title = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(600), fontSize = 20.sp, lineHeight = 26.sp)
     val body = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(400), fontSize = 16.sp, lineHeight = 24.sp)
@@ -405,7 +461,7 @@ fun AppSheet(
         containerColor = Ui.Surface,
         contentColor = Ui.Ink,
         tonalElevation = 0.dp,
-        scrimColor = Ui.Ink.copy(alpha = .32f),
+        scrimColor = Ui.SheetScrim,
         dragHandle = {
             Box(Modifier.padding(top = Space.s8).width(32.dp).height(4.dp).clip(Radius.pill).background(Ui.Line))
         },
