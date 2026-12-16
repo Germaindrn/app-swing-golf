@@ -1,4 +1,4 @@
-# DESIGN.md — SwingLog (nom provisoire)
+# DESIGN.md — SwingLog
 
 Appli mobile qui enregistre et analyse les swings de golf.
 Lire ce fichier EN ENTIER avant toute création ou modification d'UI.
