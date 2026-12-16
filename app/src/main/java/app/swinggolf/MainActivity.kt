@@ -1,19 +1,25 @@
 package app.swinggolf
 
+import android.graphics.Color as AColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import app.swinggolf.capture.CaptureScreen
+import app.swinggolf.ui.CompareScreen
 import app.swinggolf.ui.DiagnosticScreen
 import app.swinggolf.ui.HomeScreen
 import app.swinggolf.ui.PlayerScreen
 import app.swinggolf.ui.SwingGolfTheme
+import app.swinggolf.ui.Ui
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -21,7 +27,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SwingGolfTheme {
-                // Navigation simple : "home", "capture", "diag" ou "clip:<id>".
+                // Navigation simple : "home", "capture", "diag", "clip:<id>" ou "compare:<id>[:<ref>]".
                 var screen by rememberSaveable { mutableStateOf("home") }
                 // Écran où revenir en quittant un swing (l'accueil ou la caméra).
                 var back by rememberSaveable { mutableStateOf("home") }
@@ -30,13 +36,39 @@ class MainActivity : ComponentActivity() {
                     back = from
                     screen = "clip:$id"
                 }
+
+                // Écrans vidéo (fond video-bg) : icônes de barre d'état claires ; ailleurs, foncées sur bg.
+                val video = screen == "capture" || screen.startsWith("clip:") || screen.startsWith("compare:")
+                LaunchedEffect(video) {
+                    val style = if (video) SystemBarStyle.dark(AColor.TRANSPARENT)
+                    else SystemBarStyle.light(AColor.TRANSPARENT, Ui.Ink.toArgb())
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                }
+
                 when {
                     screen == "capture" -> CaptureScreen(onBack = home, onOpenClip = { open(it, "capture") })
                     screen == "diag" -> {
                         BackHandler(onBack = home)
                         DiagnosticScreen(onBack = home)
                     }
-                    screen.startsWith("clip:") -> PlayerScreen(clipId = screen.removePrefix("clip:"), onBack = { screen = back })
+                    screen.startsWith("clip:") -> {
+                        val id = screen.removePrefix("clip:")
+                        PlayerScreen(
+                            clipId = id,
+                            onBack = { screen = back },
+                            onCompare = { screen = "compare:$id" },
+                        )
+                    }
+                    screen.startsWith("compare:") -> {
+                        val parts = screen.removePrefix("compare:").split(":")
+                        val id = parts[0]
+                        CompareScreen(
+                            clipId = id,
+                            refId = parts.getOrNull(1),
+                            onBack = { screen = "clip:$id" },
+                            onPickRef = { ref -> screen = "compare:$id:$ref" },
+                        )
+                    }
                     else -> HomeScreen(
                         onCapture = { screen = "capture" },
                         onOpenClip = { open(it, "home") },

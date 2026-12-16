@@ -140,7 +140,7 @@ private val Joints = listOf(0) + (11..16) + (23..28)
 private val Tabular = TextStyle(fontFeatureSettings = "tnum")
 
 @Composable
-fun PlayerScreen(clipId: String, onBack: () -> Unit) {
+fun PlayerScreen(clipId: String, onBack: () -> Unit, onCompare: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val store = remember { ClipStore.get(ctx) }
     var meta by remember { mutableStateOf(store.get(clipId)) }
@@ -498,7 +498,7 @@ private fun ClipPlayer(m: ClipMeta, store: ClipStore, onMetaChange: (ClipMeta) -
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Segmented(
+                                    OldSegmented(
                                         options = Speeds.map { it.first },
                                         selected = Speeds.indexOfFirst { it.second == speed },
                                         onSelect = { i ->

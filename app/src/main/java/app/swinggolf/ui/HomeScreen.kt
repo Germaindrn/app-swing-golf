@@ -232,10 +232,10 @@ private fun SettingsSheet(s: Settings, onDiagnostic: () -> Unit) {
 
         SectionLabel("Vidéo")
         Text("Définition", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-        Segmented(listOf("1080p", "720p"), if (fullHd) 0 else 1, { fullHd = it == 0; s.fullHd = fullHd })
+        OldSegmented(listOf("1080p", "720p"), if (fullHd) 0 else 1, { fullHd = it == 0; s.fullHd = fullHd })
         Spacer(Modifier.height(12.dp))
         Text("Cadence", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-        Segmented(listOf("240 im/s", "120 im/s"), if (fps == 240) 0 else 1, { fps = if (it == 0) 240 else 120; s.fps = fps })
+        OldSegmented(listOf("240 im/s", "120 im/s"), if (fps == 240) 0 else 1, { fps = if (it == 0) 240 else 120; s.fps = fps })
         Text(
             "240 im/s en 1080p donne le plus d'images pour suivre la balle. Passe en 720p si le téléphone chauffe.",
             color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),

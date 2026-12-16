@@ -90,7 +90,7 @@ import app.swinggolf.ui.Orange
 import app.swinggolf.ui.Panel
 import app.swinggolf.ui.Red
 import app.swinggolf.ui.RoundButton
-import app.swinggolf.ui.Segmented
+import app.swinggolf.ui.OldSegmented
 import app.swinggolf.ui.Surface2
 import app.swinggolf.ui.TopScrim
 import java.util.Locale
@@ -358,7 +358,7 @@ private fun BottomControls(
         if (showSettings && canSet) SettingsCard(config, state, vm, hasEv)
         AnalysisLine(state.lastClipId)
 
-        Segmented(
+        OldSegmented(
             options = listOf("Auto (son)", "Manuel"),
             selected = if (auto) 0 else 1,
             onSelect = { i ->

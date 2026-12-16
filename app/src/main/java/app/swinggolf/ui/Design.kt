@@ -1,246 +1,469 @@
 package app.swinggolf.ui
 
-import androidx.compose.ui.graphics.drawscope.rotate
+import android.provider.Settings
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
+import app.swinggolf.R
 import app.swinggolf.data.Grade
+import java.util.Locale
 
 /*
- * Éléments visuels communs : fond noir, cartes gris foncé, verre translucide sur la vidéo,
- * vert pour l'action principale. Tous les écrans s'en servent pour rester cohérents.
+ * Tokens et composants de DESIGN.md (à lire en entier avant de toucher l'UI).
+ * Aucun écran ne doit utiliser de couleur, taille, espacement ou rayon qui ne vienne pas d'ici.
  */
 
-val Surface1 = Color(0xFF1C1C1E)
-val Surface2 = Color(0xFF2C2C2E)
-/** Verre posé sur la vidéo : assez opaque pour rester lisible sur un ciel clair. */
-val GlassBg = Color(0xB31C1C1E)
-val GlassEdge = Color(0x29FFFFFF)
-val Yellow = Color(0xFFFFD60A)
-val Blue = Color(0xFF0A84FF)
+/** Couleurs (DESIGN.md §3). */
+object Ui {
+    val Bg = Color(0xFFF6F5F2)
+    val Surface = Color(0xFFFCFBF9)
+    val Ink = Color(0xFF232420)
+    val Ink2 = Color(0xFF4A4C46)
+    val Ink3 = Color(0xFF6B6D65)
+    val Line = Color(0xFFE3E1DB)
+    val Accent = Color(0xFFC8431D)
+    val AccentPressed = Color(0xFFA93713)
+    val OnAccent = Color(0xFFFCFBF9)
+    val VideoBg = Color(0xFF141512)
+    val Scrim = Color(0x99141512)
+    val Ok = Color(0xFF2F7D4F)
+    val Warn = Color(0xFFB7791F)
+    val Error = Color(0xFFB3261E)
 
-fun gradeColor(g: Grade) = when (g) {
-    Grade.OK -> Green
-    Grade.WARN -> Orange
-    Grade.BAD -> Red
-    Grade.INFO -> Muted
+    /** Texte et icônes posés sur la vidéo (jamais de blanc pur) : la teinte surface. */
+    val OnVideo = Surface
+    /** Texte secondaire sur la vidéo, sur scrim ou verre : la teinte line. */
+    val OnVideo2 = Line
+    /** Repères d'alignement : lignes blanches à 60 %. */
+    val Guide = Surface.copy(alpha = .6f)
 }
 
-/** Dégradés sombres en haut et en bas d'une image, sous les commandes. */
-val TopScrim = Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent))
-val BottomScrim = Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))
-
-/** Carte pleine, pour les écrans sur fond noir. */
-@Composable
-fun Panel(modifier: Modifier = Modifier, padding: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Surface1)
-            .padding(padding),
-        content = content,
-    )
+/** Grille de 8 (DESIGN.md §3 Espacement). Marges d'écran : s24. */
+object Space {
+    val s8 = 8.dp
+    val s16 = 16.dp
+    val s24 = 24.dp
+    val s32 = 32.dp
+    val s48 = 48.dp
+    val s64 = 64.dp
 }
 
-/** Verre translucide, pour les commandes posées sur la vidéo ou la caméra. */
-@Composable
-fun Glass(
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
-    content: @Composable BoxScope.() -> Unit,
-) {
-    Box(
-        modifier
-            .clip(shape)
-            .background(GlassBg)
-            .border(0.5.dp, GlassEdge, shape),
-        content = content,
-    )
+/** Rayons : champs 8, vignettes et feuilles 12, boutons et pastilles en gélule. */
+object Radius {
+    val field = RoundedCornerShape(8.dp)
+    val thumb = RoundedCornerShape(12.dp)
+    val sheet = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+    val pill = CircleShape
 }
 
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) = Text(
-    text.uppercase(),
-    color = Muted,
-    fontSize = 12.sp,
-    fontWeight = FontWeight.SemiBold,
-    letterSpacing = 0.6.sp,
-    modifier = modifier.padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
+/** Cibles tactiles : 48 au minimum, 56 pour les actions clés (gants). */
+object Touch {
+    val min = 48.dp
+    val key = 56.dp
+}
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun variable(res: Int, weight: Int) =
+    Font(res, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+
+val Bricolage = FontFamily(
+    variable(R.font.bricolage_grotesque, 500),
+    variable(R.font.bricolage_grotesque, 600),
+)
+val Instrument = FontFamily(
+    variable(R.font.instrument_sans, 400),
+    variable(R.font.instrument_sans, 500),
+    variable(R.font.instrument_sans, 600),
 )
 
-/** Bouton principal pleine largeur, en forme de gélule. */
+/** Niveaux de texte (DESIGN.md §3 Typographie). Les chiffres qui changent sont en tabular-nums. */
+object Typo {
+    private const val TNUM = "tnum"
+    val metric = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(600), fontSize = 48.sp, lineHeight = 52.sp, fontFeatureSettings = TNUM)
+    val unit = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(500), fontSize = 24.sp, lineHeight = 28.sp, color = Ui.Ink2)
+    val headline = TextStyle(fontFamily = Bricolage, fontWeight = FontWeight(600), fontSize = 28.sp, lineHeight = 34.sp)
+    val title = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(600), fontSize = 20.sp, lineHeight = 26.sp)
+    val body = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(400), fontSize = 16.sp, lineHeight = 24.sp)
+    val bodyStrong = body.copy(fontWeight = FontWeight(500))
+    val label = TextStyle(fontFamily = Instrument, fontWeight = FontWeight(600), fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.04.em)
+
+    /** Même style, chiffres à chasse fixe (timer, tempo, angles). */
+    fun tabular(style: TextStyle) = style.copy(fontFeatureSettings = TNUM)
+}
+
+/** Mouvement : 120 ms pour les actions, 240 ms pour écrans et feuilles, easing (0.4, 0, 0.2, 1). */
+object Motion {
+    const val FAST = 120
+    const val SCREEN = 240
+    val ease = FastOutSlowInEasing
+}
+
+/** Faux si l'utilisateur a coupé les animations dans les réglages système. */
 @Composable
-fun BigButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    color: Color = Green,
-    textColor: Color = Color.Black,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(CircleShape)
-            .background(if (enabled) color else Surface2)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = if (enabled) textColor else Muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+fun animationsOn(): Boolean {
+    val ctx = LocalContext.current
+    return remember(ctx) {
+        Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
     }
 }
 
-/** Bouton rond avec un symbole (pas de bibliothèque d'icônes). */
+/** Animation courte (120 ms), ou immédiate si les animations sont coupées. */
 @Composable
-fun RoundButton(
-    symbol: String,
+fun <T> fast(): TweenSpec<T> = tween(if (animationsOn()) Motion.FAST else 0, easing = Motion.ease)
+
+/** Transition d'écran ou de feuille (240 ms), ou immédiate si les animations sont coupées. */
+@Composable
+fun <T> slow(): TweenSpec<T> = tween(if (animationsOn()) Motion.SCREEN else 0, easing = Motion.ease)
+
+/** Nombre au format français : virgule décimale. */
+fun fmt(value: Double, decimals: Int = 1): String = String.format(Locale.FRANCE, "%.${decimals}f", value)
+
+/**
+ * Couleur d'une valeur mesurée : une valeur dans la cible reste en ink, un écart passe en warn.
+ * La couleur n'est jamais seule : afficher aussi [statusText].
+ */
+fun statusColor(g: Grade, onVideo: Boolean = false): Color = when (g) {
+    Grade.OK, Grade.INFO -> if (onVideo) Ui.OnVideo else Ui.Ink
+    Grade.WARN, Grade.BAD -> Ui.Warn
+}
+
+/** Texte qui double la couleur de statut (DESIGN.md §7). Vide quand la valeur est dans la cible. */
+fun statusText(g: Grade): String = when (g) {
+    Grade.WARN -> "limite"
+    Grade.BAD -> "hors cible"
+    else -> ""
+}
+
+// ---------------------------------------------------------------- Texte
+
+@Composable
+fun Label(text: String, modifier: Modifier = Modifier, color: Color = Ui.Ink3) =
+    Text(text.uppercase(Locale.FRANCE), modifier, color = color, style = Typo.label)
+
+/** Chiffre 48 + unité 24, alignés sur la ligne de base. */
+@Composable
+fun MetricValue(value: String, unit: String?, modifier: Modifier = Modifier, color: Color = Ui.Ink, unitColor: Color = Ui.Ink2) {
+    Row(modifier, verticalAlignment = Alignment.Bottom) {
+        Text(value, Modifier.alignByBaseline(), color = color, style = Typo.metric)
+        if (unit != null) Text(unit, Modifier.alignByBaseline().padding(start = Space.s8), color = unitColor, style = Typo.unit)
+    }
+}
+
+/** Séparateur 1 px. */
+@Composable
+fun HLine(modifier: Modifier = Modifier, color: Color = Ui.Line) =
+    Box(modifier.fillMaxWidth().height(1.dp).background(color))
+
+/** Bloc gris aux dimensions réelles de l'élément attendu (chargement). */
+@Composable
+fun Skeleton(modifier: Modifier, shape: androidx.compose.ui.graphics.Shape = Radius.thumb) =
+    Box(modifier.clip(shape).background(Ui.Line))
+
+// ---------------------------------------------------------------- Boutons
+
+/**
+ * Bouton primaire : un seul par écran. Gère repos, appuyé, focus, désactivé et chargement
+ * (le texte laisse la place à un indicateur de 20 px, la largeur ne bouge pas).
+ */
+@Composable
+fun PrimaryButton(
+    text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
-    background: Color = GlassBg,
-    contentColor: Color = Color.White,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    Box(
+        modifier
+            .heightIn(min = Touch.key)
+            .then(if (focused) Modifier.border(2.dp, Ui.Accent, Radius.pill).padding(4.dp) else Modifier)
+            .alpha(if (enabled) 1f else .4f)
+            .clip(Radius.pill)
+            .background(if (pressed) Ui.AccentPressed else Ui.Accent)
+            .clickable(source, null, enabled = enabled && !loading, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s24),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, Modifier.alpha(if (loading) 0f else 1f), color = Ui.OnAccent, style = Typo.bodyStrong)
+        if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Ui.OnAccent, strokeWidth = 2.dp)
+    }
+}
+
+/** Bouton secondaire : contour 1 px, sans fond. Sur la vidéo, contour et texte en teinte claire. */
+@Composable
+fun SecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onVideo: Boolean = false,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    val ink = if (onVideo) Ui.OnVideo else Ui.Ink
+    Box(
+        modifier
+            .heightIn(min = Touch.min)
+            .then(if (focused) Modifier.border(2.dp, Ui.Accent, Radius.pill).padding(4.dp) else Modifier)
+            .alpha(if (enabled) 1f else .4f)
+            .clip(Radius.pill)
+            .background(if (pressed) ink.copy(alpha = .08f) else Color.Transparent)
+            .border(1.dp, ink, Radius.pill)
+            .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s24),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = ink, style = Typo.bodyStrong)
+    }
+}
+
+/** Bouton tertiaire : texte seul, souligné quand on appuie. */
+@Composable
+fun TextAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = Ui.Ink,
     enabled: Boolean = true,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
+    Box(
+        modifier
+            .heightIn(min = Touch.min)
+            .then(if (focused) Modifier.border(2.dp, Ui.Accent, RoundedCornerShape(8.dp)) else Modifier)
+            .alpha(if (enabled) 1f else .4f)
+            .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = Space.s8),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = color, style = Typo.bodyStrong.copy(textDecoration = if (pressed) TextDecoration.Underline else null))
+    }
+}
+
+/**
+ * Contrôle secondaire sous forme d'icône Lucide, sans fond ni bordure, cible 48 px.
+ * [label] est lu par le lecteur d'écran.
+ */
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = LocalContentColor.current,
+    size: Dp = Touch.min,
+    enabled: Boolean = true,
+) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
     Box(
         modifier
             .size(size)
+            .then(if (focused) Modifier.border(2.dp, Ui.Accent, CircleShape) else Modifier)
             .clip(CircleShape)
-            .background(background)
-            .border(0.5.dp, GlassEdge, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(if (pressed) tint.copy(alpha = .12f) else Color.Transparent)
+            .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .alpha(if (enabled) 1f else .4f),
         contentAlignment = Alignment.Center,
     ) {
-        val tint = if (enabled) contentColor else Muted
-        // Certaines polices système dessinent ⚙ en émoji couleur : on trace la roue nous-mêmes.
-        if (symbol == "⚙") GearIcon(tint, Modifier.size(size * 0.46f))
-        else Text(symbol, color = tint, fontSize = (size.value * 0.42f).sp, textAlign = TextAlign.Center)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
     }
 }
 
-/** Roue crantée monochrome. */
+/**
+ * Segmenté. Par défaut : fond bg, sélection en surface avec contour 1 px ink, pas d'accent.
+ * [accentActive] : la valeur active passe en accent (seul cas prévu : la vitesse de lecture, DESIGN.md §4.2).
+ * [onVideo] : texte clair, à poser dans un [GlassSurface].
+ */
 @Composable
-fun GearIcon(color: Color, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
-        val c = center
-        val r = size.minDimension / 2f
-        val body = r * 0.70f
-        val toothW = r * 0.36f
-        repeat(8) { i ->
-            rotate(i * 45f, c) {
-                drawRoundRect(
-                    color,
-                    topLeft = androidx.compose.ui.geometry.Offset(c.x - toothW / 2, c.y - r),
-                    size = androidx.compose.ui.geometry.Size(toothW, r * 0.5f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(toothW * 0.25f),
-                )
-            }
-        }
-        val hole = r * 0.30f
-        drawCircle(
-            color, (body + hole) / 2f, c,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = body - hole),
-        )
-    }
-}
-
-/** Petite étiquette arrondie ; cliquable si onClick est donné. */
-@Composable
-fun Pill(
-    text: String,
+fun Segmented(
+    options: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    selected: Boolean = false,
-    color: Color = Surface2,
-    onClick: (() -> Unit)? = null,
+    accentActive: Boolean = false,
+    onVideo: Boolean = false,
+    labels: List<String>? = null,
 ) {
-    Box(
-        modifier
-            .clip(CircleShape)
-            .background(if (selected) Color.White else color)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(PaddingValues(horizontal = 14.dp, vertical = 8.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, color = if (selected) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-/** Choix exclusif sur une ligne (segments égaux). */
-@Composable
-fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Surface2)
-            .padding(3.dp),
+            .heightIn(min = Touch.min)
+            .clip(Radius.pill)
+            .background(if (onVideo) Color.Transparent else Ui.Bg)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        options.forEachIndexed { i, label ->
+        options.forEachIndexed { i, text ->
+            val on = i == selected
+            val bg = when {
+                !on -> Color.Transparent
+                accentActive -> Ui.Accent
+                else -> Ui.Surface
+            }
+            val fg = when {
+                on && accentActive -> Ui.OnAccent
+                on -> Ui.Ink
+                onVideo -> Ui.OnVideo
+                else -> Ui.Ink2
+            }
             Box(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (i == selected) Color(0xFF636366) else Color.Transparent)
-                    .clickable { onSelect(i) }
-                    .padding(vertical = 8.dp),
+                    .heightIn(min = 40.dp)
+                    .clip(Radius.pill)
+                    .background(bg)
+                    .then(if (on && !accentActive) Modifier.border(1.dp, Ui.Ink, Radius.pill) else Modifier)
+                    .clickable(role = Role.Tab) { onSelect(i) }
+                    .semantics { contentDescription = labels?.getOrNull(i) ?: text }
+                    .padding(horizontal = Space.s8),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(text, color = fg, style = Typo.tabular(Typo.bodyStrong), maxLines = 1)
             }
         }
     }
 }
 
-/** Ligne de choix qui défile horizontalement (clubs, vitesses…). */
+// ---------------------------------------------------------------- Feuille
+
+/**
+ * Feuille inférieure : rayon haut 12, poignée 4 × 32, fond surface, fermeture au glissement
+ * et par le bouton « Fermer ».
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChoiceRow(items: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, color: Color = Surface2) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+fun AppSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        shape = Radius.sheet,
+        containerColor = Ui.Surface,
+        contentColor = Ui.Ink,
+        tonalElevation = 0.dp,
+        scrimColor = Ui.Ink.copy(alpha = .32f),
+        dragHandle = {
+            Box(Modifier.padding(top = Space.s8).width(32.dp).height(4.dp).clip(Radius.pill).background(Ui.Line))
+        },
     ) {
-        items.forEachIndexed { i, s -> Pill(s, selected = i == selected, color = color, onClick = { onSelect(i) }) }
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Space.s24).padding(bottom = Space.s24)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = Typo.title, color = Ui.Ink)
+                TextAction("Fermer", onDismiss)
+            }
+            Box(Modifier.height(Space.s16))
+            content()
+        }
     }
 }
 
-/** Grande valeur avec son libellé, pour les résultats. */
+/** Ligne de liste : 72 de haut au minimum, toute la ligne est cliquable, séparateur dessous. */
 @Composable
-fun StatTile(value: String, label: String, modifier: Modifier = Modifier, accent: Color = Color.White) {
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Surface2)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(value, color = accent, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(label, color = Muted, fontSize = 12.sp, maxLines = 1)
+fun ListRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    divider: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = Space.s24, vertical = Space.s8),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.s16),
+            content = content,
+        )
+        if (divider) HLine(Modifier.padding(horizontal = Space.s24))
+    }
+}
+
+/** Ligne de mesure sans carte : label au-dessus, chiffre + unité, statut en texte si écart. */
+@Composable
+fun MeasureRow(
+    label: String,
+    value: String,
+    unit: String?,
+    modifier: Modifier = Modifier,
+    grade: Grade = Grade.INFO,
+    note: String? = null,
+) {
+    Column(modifier.fillMaxWidth().padding(vertical = Space.s16)) {
+        Label(label)
+        Box(Modifier.height(Space.s8))
+        Row(verticalAlignment = Alignment.Bottom) {
+            MetricValue(value, unit, Modifier.alignByBaseline(), color = statusColor(grade))
+            val status = statusText(grade)
+            if (status.isNotEmpty()) {
+                Text(status, Modifier.alignByBaseline().padding(start = Space.s16), color = Ui.Warn, style = Typo.bodyStrong)
+            }
+        }
+        if (note != null) Text(note, Modifier.padding(top = Space.s8).widthIn(max = 480.dp), color = Ui.Ink3, style = Typo.body)
     }
 }
