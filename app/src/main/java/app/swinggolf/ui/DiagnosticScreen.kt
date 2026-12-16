@@ -174,7 +174,9 @@ private fun ResultRow(r: TestResult) {
             val fps = r.fileFps ?: r.sensorFps ?: 0.0
             val color = if (fps >= r.spec.fps.upper * .9) Green else if (fps >= 50) Orange else Red
             Text(
-                "Fichier : ${fmt(r.fileFps)} im/s (${r.fileFrames ?: "?"} images) · capteur : ${fmt(r.sensorFps)} im/s",
+                // En ralenti, Android regroupe les images par paquets : seule la cadence du fichier est juste.
+                "Fichier : ${fmt(r.fileFps)} im/s (${r.fileFrames ?: "?"} images)" +
+                    if (r.spec.highSpeed) "" else " · capteur : ${fmt(r.sensorFps)} im/s",
                 color = color, fontSize = 14.sp,
             )
             Text("Pose ${shutterText(r.exposureNs)} · ISO ${r.iso ?: "?"}", color = Muted, fontSize = 13.sp)
