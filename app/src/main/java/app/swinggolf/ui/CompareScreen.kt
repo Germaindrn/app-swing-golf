@@ -86,6 +86,7 @@ private const val VIDEO_SHARE = 0.58f
  */
 @Composable
 fun CompareScreen(clipId: String, refId: String?, onBack: () -> Unit, onPickRef: (String) -> Unit) {
+    KeepScreenOn()
     BackHandler(onBack = onBack)
     val ctx = LocalContext.current
     val store = remember { ClipStore.get(ctx) }

@@ -79,6 +79,7 @@ private const val VIDEO_SHARE = 0.58f
 /** Revue du swing (DESIGN.md §4.2). */
 @Composable
 fun PlayerScreen(clipId: String, onBack: () -> Unit, onCompare: (String) -> Unit = {}) {
+    KeepScreenOn()
     val ctx = LocalContext.current
     val store = remember { ClipStore.get(ctx) }
     var meta by remember { mutableStateOf(store.get(clipId)) }

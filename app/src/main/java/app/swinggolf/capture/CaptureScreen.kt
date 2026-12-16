@@ -63,6 +63,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.swinggolf.ui.KeepScreenOn
 import app.swinggolf.ui.GlassBackdrop
 import app.swinggolf.ui.GlassSurface
 import app.swinggolf.ui.LocalGlassBackdrop
@@ -84,6 +85,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun CaptureScreen(onBack: () -> Unit, onOpenClip: (String) -> Unit, vm: CaptureViewModel = viewModel()) {
+    KeepScreenOn()
     val ctx = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     // Retour système : arrête d'abord l'écoute ou l'enregistrement, puis quitte.
