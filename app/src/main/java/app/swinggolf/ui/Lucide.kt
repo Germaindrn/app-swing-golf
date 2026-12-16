@@ -13,7 +13,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-private fun lucide(name: String, vararg paths: String): ImageVector =
+/** Construit une icône Lucide depuis les tracés de son SVG (cercles, lignes et rectangles convertis en chemins). */
+internal fun lucide(name: String, vararg paths: String): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
         for (d in paths) addPath(
             addPathNodes(d),

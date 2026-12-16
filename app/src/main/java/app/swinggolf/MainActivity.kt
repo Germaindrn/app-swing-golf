@@ -28,7 +28,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             SwingGolfTheme {
                 // Navigation simple : "home", "capture", "diag", "clip:<id>" ou "compare:<id>[:<ref>]".
-                var screen by rememberSaveable { mutableStateOf("home") }
+                // Écran de départ forçable pour les tests : adb shell am start -n app.swinggolf/.MainActivity --es screen capture
+                val start = intent?.getStringExtra("screen") ?: "home"
+                var screen by rememberSaveable { mutableStateOf(start) }
                 // Écran où revenir en quittant un swing (l'accueil ou la caméra).
                 var back by rememberSaveable { mutableStateOf("home") }
                 val home = { screen = "home" }
