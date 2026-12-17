@@ -411,6 +411,11 @@ private fun StatePane(text: String, action: String, onAction: () -> Unit, onBack
     }
 }
 
+/** Intervalle entre deux copies du fond de verre pendant le réglage (≈ 60 i/s). */
+private const val GLASS_SETUP_MS = 16L
+/** Pendant l'écoute ou l'enregistrement (≈ 30 i/s, une image sur 8 à 240 i/s). */
+private const val GLASS_FILMING_MS = 33L
+
 @Composable
 private fun CameraPreview(vm: CaptureViewModel, backdrop: GlassBackdrop, modifier: Modifier) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -462,8 +467,13 @@ private fun CameraPreview(vm: CaptureViewModel, backdrop: GlassBackdrop, modifie
                     return true
                 }
 
-                // Fond du verre : au plus une copie toutes les 33 ms (30 i/s, une image sur 8 à 240 i/s).
-                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = backdrop.onFrame(view)
+                // Fond du verre : 60 copies/s pendant le réglage (le verre suit le mouvement), 30 pendant
+                // l'écoute ou l'enregistrement, où presque tous les contrôles sont masqués. Mesuré sur Honor :
+                // 2,5 ms par copie, la cadence filmée (231,5 i/s) ne bouge pas dans les deux cas.
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+                    val s = vm.state.value
+                    backdrop.onFrame(view, if (s.armed || s.recording) GLASS_FILMING_MS else GLASS_SETUP_MS)
+                }
             }
             view
         },

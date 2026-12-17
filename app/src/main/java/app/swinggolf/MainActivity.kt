@@ -32,9 +32,11 @@ class MainActivity : ComponentActivity() {
         // Palette claire ou sombre selon le thème de l'appareil, posée avant le premier affichage.
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         Ui.palette = if (night) DarkPalette else LightPalette
-        // Test du verre (build debug) : --el glassMs 0 pour copier à chaque image affichée, 33 par défaut.
+        // Test du verre (build debug) : --el glassMs N impose l'intervalle entre deux copies (0 = à chaque image),
+        // --el glassMs -1 garde la cadence normale ; dans les deux cas, copies/s et coût sont journalisés (tag Glass).
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent?.hasExtra("glassMs") == true) {
-            GlassBackdrop.intervalOverrideMs = intent.getLongExtra("glassMs", 33)
+            val ms = intent.getLongExtra("glassMs", -1)
+            GlassBackdrop.intervalOverrideMs = ms.takeIf { it >= 0 }
             GlassBackdrop.statsEnabled = true
         }
         setContent {
