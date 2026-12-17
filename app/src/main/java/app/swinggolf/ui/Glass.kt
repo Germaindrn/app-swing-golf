@@ -65,9 +65,10 @@ class GlassBackdrop {
      */
     fun onFrame(view: TextureView, intervalMs: Long = 33, force: Boolean = false) {
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastMs < intervalMs) return
+        if (!force && now - lastMs < (intervalOverrideMs ?: intervalMs)) return
         if (view.width <= 0 || view.height <= 0 || !view.isAvailable) return
         lastMs = now
+        val t0 = SystemClock.elapsedRealtimeNanos()
         val w = (view.width / SCALE).coerceAtLeast(1)
         val h = (view.height / SCALE).coerceAtLeast(1)
         // Deux images en alternance : on n'écrit jamais dans celle que le GPU est en train de dessiner.
@@ -76,6 +77,25 @@ class GlassBackdrop {
             ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { buffers[current] = it }
         view.getBitmap(bmp)
         image = bmp
+        if (statsEnabled) stats(now, SystemClock.elapsedRealtimeNanos() - t0)
+    }
+
+    private var statsFrom = 0L
+    private var statsCount = 0
+    private var statsNs = 0L
+
+    /** Mesure de test : copies par seconde et coût moyen de la copie (thread principal). */
+    private fun stats(now: Long, ns: Long) {
+        if (statsFrom == 0L) statsFrom = now
+        statsCount++
+        statsNs += ns
+        if (now - statsFrom >= 1000) {
+            android.util.Log.i(
+                "Glass",
+                "verre : %d copies/s, copie %.2f ms en moyenne".format(java.util.Locale.ROOT, statsCount * 1000 / (now - statsFrom), statsNs / 1e6 / statsCount),
+            )
+            statsFrom = now; statsCount = 0; statsNs = 0
+        }
     }
 
     /** Plus de vidéo (surface détruite) : le verre retombe sur le scrim. */
@@ -86,6 +106,11 @@ class GlassBackdrop {
     companion object {
         /** Réduction de l'image copiée : 1/6 suffit, le verre la floute de toute façon. */
         const val SCALE = 6
+
+        /** Test (build debug) : impose l'intervalle entre deux copies ; 0 = à chaque image affichée. */
+        @Volatile var intervalOverrideMs: Long? = null
+        /** Test (build debug) : journalise le nombre de copies par seconde et leur coût. */
+        @Volatile var statsEnabled = false
     }
 }
 

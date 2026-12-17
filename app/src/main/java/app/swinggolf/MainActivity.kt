@@ -19,6 +19,7 @@ import app.swinggolf.ui.CompareScreen
 import app.swinggolf.ui.DarkPalette
 import app.swinggolf.ui.LightPalette
 import app.swinggolf.ui.DiagnosticScreen
+import app.swinggolf.ui.GlassBackdrop
 import app.swinggolf.ui.HomeScreen
 import app.swinggolf.ui.PlayerScreen
 import app.swinggolf.ui.SwingGolfTheme
@@ -31,6 +32,11 @@ class MainActivity : ComponentActivity() {
         // Palette claire ou sombre selon le thème de l'appareil, posée avant le premier affichage.
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         Ui.palette = if (night) DarkPalette else LightPalette
+        // Test du verre (build debug) : --el glassMs 0 pour copier à chaque image affichée, 33 par défaut.
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 && intent?.hasExtra("glassMs") == true) {
+            GlassBackdrop.intervalOverrideMs = intent.getLongExtra("glassMs", 33)
+            GlassBackdrop.statsEnabled = true
+        }
         setContent {
             SwingGolfTheme {
                 // Navigation simple : "home", "capture", "diag", "clip:<id>" ou "compare:<id>[:<ref>]".
