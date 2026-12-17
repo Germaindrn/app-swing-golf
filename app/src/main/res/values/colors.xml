@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#FF000000</color>
-    <!-- Icône : fond bg et arc accent de DESIGN.md. -->
-    <color name="icon_bg">#FFF6F5F2</color>
-    <color name="icon_arc">#FFC8431D</color>
+    <!-- Icône : blanc et rouge YouTube (choix validé, propre au logo ; l'accent de l'app reste #C8431D). -->
+    <color name="icon_bg">#FFFFFFFF</color>
+    <color name="icon_arc">#FFFF0000</color>
 </resources>
